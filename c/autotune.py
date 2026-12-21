@@ -346,7 +346,6 @@ def _summarize_measurement(name: str, overlay: dict, samples: list[dict],
     summary = {
         "name": name,
         "env": dict(overlay),
-        "tok_s": statistics.median(sample["tok_s"] for sample in samples),
         "hit_pct": statistics.median(
             sample["hit_pct"] for sample in samples
             if sample["hit_pct"] is not None
@@ -355,14 +354,16 @@ def _summarize_measurement(name: str, overlay: dict, samples: list[dict],
             sample["p99_ms"] for sample in samples
             if sample["p99_ms"] is not None
         ) if any(sample["p99_ms"] is not None for sample in samples) else None,
-        "ttft_s": statistics.median(
-            sample["ttft_s"] for sample in samples
-            if sample.get("ttft_s") is not None
-        ) if any(sample.get("ttft_s") is not None for sample in samples) else None,
+        "ttft_s": None,
         "samples": samples,
     }
     if cap is not None:
         summary["cap"] = cap
+    for metric in ("tok_s", "ttft_s", "prefill_tok_s"):
+        values = [sample[metric] for sample in samples if sample.get(metric) is not None]
+        if values:
+            summary[metric] = statistics.median(values)
+            summary[metric + "_range"] = [min(values), max(values)]
     return summary
 
 
@@ -534,12 +535,18 @@ def run_tune(engine: str, cap: int, base_env: dict, plan: dict, model: str,
                             ttft = float(reported_ttft)
                         if not math.isfinite(ttft) or ttft < 0:
                             raise RuntimeError(f"{name}: engine reported invalid TTFT")
+                        fresh = result.get("fresh_prompt_tokens")
+                        prefill_ms = result.get("prefill_ms")
                         samples.append({
                             "tok_s": tok_s,
                             "hit_pct": result.get("cache_hit_percent"),
                             "p50_ms": None,
                             "p99_ms": None,
                             "ttft_s": ttft,
+                            "fresh_prompt_tokens": fresh,
+                            "prefill_ms": prefill_ms,
+                            "prefill_tok_s": 1000 * fresh / prefill_ms
+                            if fresh is not None and prefill_ms else None,
                         })
                 finally:
                     served.close()
