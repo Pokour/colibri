@@ -3747,6 +3747,30 @@ def _serve_environ_matches_port(raw, port):
 def _serve_engine_env(a, arch):
     env=env_for_engine(a,arch)
     env["COLI_SERVE_PORT"]=str(a.port)
+    env.pop("COLI_PREFIX_DISK_NAMESPACE",None)
+    if arch=="qwen36" and os.name=="posix":
+        try:
+            from prefix_cache_config import cache_settings,disk_namespace
+            from setup_flow import load_prefix_cache_settings,setup_home
+            settings=dict(load_prefix_cache_settings())
+            for attr,key in (("prefix_disk_cache","enabled"),("prefix_cache_root","root"),
+                             ("prefix_cache_mb","disk_mb"),("prefix_ram_mb","ram_mb"),
+                             ("prefix_cache_restore","restore"),("prefix_cache_save","save")):
+                value=getattr(a,attr,None)
+                if value is not None: settings[key]=value
+            settings=cache_settings(settings)
+            if settings["ram_mb"] is not None:
+                env["COLI_PREFIX_STORE_MB"]=str(settings["ram_mb"])
+            if settings["enabled"]:
+                if getattr(a,"cluster_coordinator",None) or getattr(a,"cluster_workers",None):
+                    raise ValueError("Persistent context is unavailable with cluster workers.")
+                root=settings["root"] or os.path.join(setup_home(),"cache","models")
+                env["COLI_PREFIX_DISK_NAMESPACE"]=disk_namespace(root,a.model,engine_for(a.model),env,a.ctx)
+                env["COLI_PREFIX_DISK_MB"]=str(settings["disk_mb"])
+                env["COLI_PREFIX_DISK_RESTORE"]="1" if settings["restore"] else "0"
+                env["COLI_PREFIX_DISK_SAVE"]="1" if settings["save"] else "0"
+        except (OSError, ValueError) as error:
+            print(f"[PREFIX] disk cache unavailable: {error}",file=sys.stderr)
     return env
 
 def serve_model_id(a):
@@ -4534,6 +4558,12 @@ def main():
                     help="allowed browser origin, repeatable; plain values replace the default list, +ORIGIN adds to it")
     ps.add_argument("--max-queue",type=int,default=int(os.environ.get("COLI_MAX_QUEUE","8")))
     ps.add_argument("--queue-timeout",type=float,default=float(os.environ.get("COLI_QUEUE_TIMEOUT","300")))
+    ps.add_argument("--prefix-disk-cache",action=argparse.BooleanOptionalAction,default=None,help="save compatible Qwen prefix checkpoints locally")
+    ps.add_argument("--prefix-cache-root",default=None,help="private parent directory for disk checkpoints")
+    ps.add_argument("--prefix-cache-mb",type=int,default=None,help="disk checkpoint budget per model namespace")
+    ps.add_argument("--prefix-ram-mb",type=int,default=None,help="RAM prefix store budget in MiB")
+    ps.add_argument("--prefix-cache-restore",action=argparse.BooleanOptionalAction,default=None)
+    ps.add_argument("--prefix-cache-save",action=argparse.BooleanOptionalAction,default=None)
     ps.add_argument("--kv-slots",type=int,default=int(os.environ.get("COLI_KV_SLOTS","1")))
     ps.add_argument("--allowed-host",action="append",
         default=[h.strip() for h in os.environ.get("COLI_ALLOWED_HOSTS","").split(",") if h.strip()],
@@ -4566,6 +4596,12 @@ def main():
                                          help="allowed browser origin, repeatable; plain values replace the default list, +ORIGIN adds to it")),
                    ("--max-queue",dict(type=int,default=int(os.environ.get("COLI_MAX_QUEUE","8")))),
                    ("--queue-timeout",dict(type=float,default=float(os.environ.get("COLI_QUEUE_TIMEOUT","300")))),
+                   ("--prefix-disk-cache",dict(action=argparse.BooleanOptionalAction,default=None)),
+                   ("--prefix-cache-root",dict(default=None)),
+                   ("--prefix-cache-mb",dict(type=int,default=None)),
+                   ("--prefix-ram-mb",dict(type=int,default=None)),
+                   ("--prefix-cache-restore",dict(action=argparse.BooleanOptionalAction,default=None)),
+                   ("--prefix-cache-save",dict(action=argparse.BooleanOptionalAction,default=None)),
                    ("--kv-slots",dict(type=int,default=int(os.environ.get("COLI_KV_SLOTS","1")))),
                    ("--allowed-host",dict(action="append",
                        default=[h.strip() for h in os.environ.get("COLI_ALLOWED_HOSTS","").split(",") if h.strip()],

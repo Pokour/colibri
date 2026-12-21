@@ -2205,7 +2205,8 @@ class DispatcherTest(unittest.TestCase):
         def respond(process, frame):
             request_id = frame.split()[1]
             process.stdout.feed(b"ACCEPT " + request_id + b" 20\n"
-                                b"PREFILL " + request_id + b" 12 8\n"
+                                b"PREFILL " + request_id + b" 12 8 disk 2.5\n"
+                                b"PREFILL_END " + request_id + b" 7.25\n"
                                 b"DATA " + request_id + b" 2\nok\n"
                                 b"DONE " + request_id + b" STAT 1 2.5 0 1.0 20 0\n")
 
@@ -2216,6 +2217,9 @@ class DispatcherTest(unittest.TestCase):
         stats = engine.generate("hello", 4, 0.7, 0.9, lambda _: None)
         self.assertEqual(stats["reused_prompt_tokens"], 12)
         self.assertEqual(stats["fresh_prompt_tokens"], 8)
+        self.assertEqual(stats["cache_source"], "disk")
+        self.assertEqual(stats["cache_restore_ms"], 2.5)
+        self.assertEqual(stats["prefill_ms"], 7.25)
 
     def test_inkling_audio_request_and_response_transcript_is_byte_exact(self):
         prompt = "<|message_user|><|content_audio_input|><|audio|><|end_message|>"
@@ -3831,6 +3835,32 @@ class HTTPTest(unittest.TestCase):
         self.assertGreater(result["capture"]["section_bytes"]["Tool definitions"], 0)
         with urlopen(Request(root + "/clear", method="POST", headers=auth), timeout=2):
             pass
+
+    def test_prewarm_reuses_the_captured_rendered_input(self):
+        root = self.base + "/v1/requests/capture"
+        auth = {"Authorization": "Bearer secret"}
+        def control(action):
+            return urlopen(Request(root + "/" + action, method="POST", headers=auth), timeout=2)
+        with control("arm"):
+            pass
+        payload = {"model": "test-model", "messages": [
+            {"role": "system", "content": "Project instructions"},
+            {"role": "user", "content": "Actual project request"},
+        ], "max_tokens": 7}
+        headers = {**auth, "Content-Type": "application/json", "User-Agent": "OpenCode"}
+        with urlopen(Request(self.base + "/v1/chat/completions",
+                             data=json.dumps(payload).encode(), headers=headers), timeout=2):
+            pass
+        rendered = self.engine.calls[-1][0]
+        try:
+            with patch.object(self.engine, "disk_prefix_configured", True, create=True):
+                with control("prewarm") as response:
+                    self.assertEqual(response.status, 200)
+            self.assertEqual(self.engine.calls[-1][0], rendered)
+            self.assertEqual(self.engine.calls[-1][1], 1)
+        finally:
+            with control("clear"):
+                pass
 
     def test_models_report_the_context(self):
         """Agents size their own compaction from the listed context (#1973's limit)."""

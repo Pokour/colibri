@@ -28,6 +28,54 @@ AGENTS = [
 ]
 WIRED = {"pi", "codex", "claude", "opencode", "openclaw", "hermes"}   # the ones launch() knows how to point at colibri
 MODEL_RE = re.compile(r"^[A-Za-z0-9._:/-]{1,128}$")
+SESSION_RE = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
+
+
+def opencode_sessions(action, folder, session_id=None, agent_id=None):
+    """Use OpenCode's own project and session storage."""
+    executable = shutil.which("opencode")
+    if not executable or not isinstance(folder, str) or not os.path.isabs(folder) or not os.path.isdir(folder):
+        raise ValueError("Select an existing project with OpenCode installed.")
+
+    def cli(*args):
+        result = subprocess.run([executable, "--standalone", *args], cwd=folder,
+                                capture_output=True, text=True, timeout=10, stdin=subprocess.DEVNULL)
+        if result.returncode:
+            raise ValueError("OpenCode could not read this project's configuration or sessions.")
+        return result.stdout
+
+    if action == "new":
+        selected = None
+    else:
+        sessions = json.loads(cli("session", "list", "--max-count", "30", "--format", "json"))
+        sessions = [{k: row.get(k) for k in ("id", "title", "updated")}
+                    for row in sessions if isinstance(row, dict) and isinstance(row.get("id"), str)
+                    and SESSION_RE.fullmatch(row["id"])]
+        if action == "list":
+            config = json.loads(cli("debug", "config"))
+            effective = None
+            if isinstance(agent_id, str) and SESSION_RE.fullmatch(agent_id):
+                matches = json.loads(cli("debug", "agents"))
+                if isinstance(matches, list):
+                    effective = next(({key: agent.get(key) for key in ("id", "mode", "permissions")}
+                                      for agent in matches if isinstance(agent, dict)
+                                      and agent.get("id") == agent_id), None)
+            return {"executable": executable, "version": cli("--version").strip(),
+                    "folder": os.path.realpath(folder), "sessions": sessions, "effective_agent": effective,
+                    "sources": [{"path": item.get("path"), "model": (item.get("info") or {}).get("model")}
+                                for item in config if isinstance(item, dict)]}
+        selected = sessions[0]["id"] if action == "resume-latest" and sessions else session_id
+        if selected not in {row["id"] for row in sessions}:
+            raise ValueError("Select a session from this project's recent sessions.")
+    ptyxis = shutil.which("ptyxis")
+    terminal = shutil.which("x-terminal-emulator")
+    if os.name != "posix" or not (ptyxis or terminal):
+        raise ValueError("A supported local desktop terminal is needed to open this session.")
+    command = [executable, folder] + (["--session", selected] if selected else [])
+    launcher = [ptyxis, "-d", folder, "-x"] if ptyxis else [terminal, "-e"]
+    subprocess.Popen(launcher + command, cwd=folder, stdin=subprocess.DEVNULL,
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    return {"opened": True, "id": selected}
 KEY_RE = re.compile(r"^[A-Za-z0-9._-]{0,200}$")
 WINDIR_RE = re.compile(r"^[A-Za-z]:\\[^\"%&|<>^!\r\n]*$")   # nothing cmd would read as syntax
 ON_WIN = os.name == "nt"   # the UI on Windows itself: WSL only through wsl.exe

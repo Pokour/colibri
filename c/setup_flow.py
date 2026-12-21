@@ -137,9 +137,26 @@ def load_config():
 
 
 def save_config(cfg):
+    if "prefix_cache" not in cfg:
+        previous = load_prefix_cache_settings()
+        if previous:
+            cfg = dict(cfg, prefix_cache=previous)
     cfg = dict(cfg, version=CONFIG_VERSION, updated=time.strftime("%Y-%m-%dT%H:%M:%S"))
     _write_json(config_path(), cfg)
     return cfg
+
+
+def load_prefix_cache_settings():
+    cfg = load_config() or {}
+    return cfg.get("prefix_cache") or _read_json(os.path.join(setup_home(), "prefix-cache.json")) or {}
+
+
+def save_prefix_cache_settings(settings):
+    cfg = load_config()
+    if cfg is None:
+        _write_json(os.path.join(setup_home(), "prefix-cache.json"), settings)
+    else:
+        save_config(dict(cfg, prefix_cache=settings))
 
 
 def write_state(phase, **fields):

@@ -9720,6 +9720,7 @@ static void q36_park_decide(Model *m, const int *ids, int np, int max_tok) {
  * its device), for a picture's prompt (its placeholder tokens are the same for every picture) and
  * for a read-out (logprobs: every position's frame). */
 #include "prefix_store.h"
+#include "prefix_disk.h"
 static ColiPrefixStore g_q36_ps;
 static int g_q36_ps_init;
 /* The MiB the expert cache will still take: its slots not filled yet, at a slot's size as the
@@ -9772,6 +9773,129 @@ static int q36_ps_parts(const Model *m, ColiPsPart *parts) {
     }
     return n;
 }
+#if defined(__linux__) || defined(__APPLE__)
+/* Same host state as the RAM prefix store. Ring heads retain their full
+ * physical layout, while ordinary attention heads only store used rows. */
+static ColiSegmentStateSpan *q36_disk_spans(Model *m, int *token_span, int P, size_t *count) {
+    const Cfg *c = &m->c;
+    size_t capacity = 2 + (size_t)c->n_layers * (2 * (size_t)c->kv_heads + 2);
+    ColiSegmentStateSpan *spans = calloc(capacity, sizeof *spans);
+    if (!spans) return NULL;
+    size_t n = 0;
+    spans[n++] = (ColiSegmentStateSpan){token_span, (size_t)P * sizeof(int)};
+    if (m->kv_ring) {
+        if (!m->ring_pos) { free(spans); return NULL; }
+        spans[n++] = (ColiSegmentStateSpan){m->ring_pos, (size_t)m->kv_ring * sizeof(int)};
+    }
+    for (int i = 0; i < c->n_layers; i++) {
+        if (c->is_attn[i]) {
+            int rows = q36_kv_rows(m, i);
+            int kept = q36_ps_ring(m, i) ? rows : P;
+            if (kept > rows || !m->K[i] || !m->V[i]) { free(spans); return NULL; }
+            size_t stride = (size_t)rows * c->k_head_dim * q36_kv_es();
+            size_t bytes = (size_t)kept * c->k_head_dim * q36_kv_es();
+            for (int head = 0; head < c->kv_heads; head++) {
+                spans[n++] = (ColiSegmentStateSpan){(char *)m->K[i] + (size_t)head * stride, bytes};
+                spans[n++] = (ColiSegmentStateSpan){(char *)m->V[i] + (size_t)head * stride, bytes};
+            }
+        } else {
+            size_t rec = q36_rec_cells(c) * sizeof(float);
+            size_t conv = (size_t)c->dn_conv_dim * (c->dn_convk - 1) * sizeof(float);
+            if ((rec && !m->DN_rec[i]) || (conv && !m->DN_conv[i])) { free(spans); return NULL; }
+            spans[n++] = (ColiSegmentStateSpan){m->DN_rec[i], rec};
+            spans[n++] = (ColiSegmentStateSpan){m->DN_conv[i], conv};
+        }
+    }
+    *count = n;
+    return spans;
+}
+
+static int q36_disk_check_tokens(const ColiSegmentStateSpan *spans, size_t count,
+                                 const unsigned char *payload, size_t bytes,
+                                 void *expected, char *error, size_t error_size) {
+    (void)count; (void)bytes; (void)error; (void)error_size;
+    return memcmp(payload, expected, spans[0].size) != 0;
+}
+
+static void q36_disk_save(Model *m, const int *ids, int P) {
+    const char *setting = getenv("COLI_PREFIX_DISK_SAVE");
+    if (setting && !strcmp(setting, "0")) return;
+    int fd = coli_disk_open();
+    if (fd < 0) return;
+    char name[64];
+    coli_disk_name(name, sizeof name, ids, P);
+    struct stat st;
+    if (fstatat(fd, name, &st, AT_SYMLINK_NOFOLLOW) != 0) {
+        size_t count;
+        ColiSegmentStateSpan *spans = q36_disk_spans(m, (int *)ids, P, &count);
+        if (spans) {
+            dn_gpu_pull_all(m);
+            coli_disk_save(fd, name, spans, count, P, qwen36_max_ctx(), m->c.n_layers);
+            free(spans);
+        }
+    }
+    close(fd);
+}
+
+static int q36_disk_take(Model *m, const int *ids, int np, int held) {
+    const char *setting = getenv("COLI_PREFIX_DISK_RESTORE");
+    if (setting && !strcmp(setting, "0")) return 0;
+    int fd = coli_disk_open(), result = 0;
+    if (fd < 0) return 0;
+    size_t total;
+    ColiDiskPrefix rows[256];
+    size_t count = coli_disk_scan(fd, rows, 256, &total);
+    while (count) {
+        size_t best = 0;
+        for (size_t i = 1; i < count; i++) if (rows[i].positions > rows[best].positions) best = i;
+        ColiDiskPrefix row = rows[best];
+        rows[best] = rows[--count];
+        int P = row.positions;
+        if (P >= np || P <= held) continue;
+        char expected[64];
+        coli_disk_name(expected, sizeof expected, ids, P);
+        if (strcmp(row.name, expected)) continue;
+        double available = compat_mem_available_gb();
+        if (available <= 0 || row.bytes > available * 268435456.0 || row.bytes > coli_disk_limit()) continue;
+        int *scratch = malloc((size_t)P * sizeof *scratch);
+        size_t n, payload;
+        ColiSegmentStateSpan *spans = scratch ? q36_disk_spans(m, scratch, P, &n) : NULL;
+        if (!spans) { free(scratch); continue; }
+        int in = openat(fd, row.name, O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+        FILE *file = in < 0 ? NULL : fdopen(in, "rb");
+        if (!file && in >= 0) close(in);
+        ColiSegmentSnapshotHeader header;
+        if (file && !coli_disk_read(file, &header, sizeof header) &&
+            header.position == (uint32_t)P && !coli_segment_spans_size(spans, n, &payload) &&
+            row.bytes == sizeof header + payload &&
+            !coli_segment_snapshot_header_valid(&header, "qwen36-disk", 0, m->c.n_layers,
+                                                 qwen36_max_ctx(), payload, NULL, 0) &&
+            !coli_segment_spans_restore_checked(spans, n, header.payload_hash, coli_disk_read, file,
+                                               q36_disk_check_tokens, (void *)ids, NULL, 0)) {
+            (void)futimens(in, NULL);
+            result = P;
+        }
+        if (file) fclose(file);
+        free(spans); free(scratch);
+        if (result) break;
+    }
+    close(fd);
+    if (result) {
+        m->kv_len = result;
+        kv_prefix_clear(&m->kvp); kv_prefix_record(&m->kvp, ids, 0, result);
+        dn_gpu_invalidate(m);
+#ifdef COLI_VULKAN
+        q36c_host_wrote(m, 0);
+        q36c_rollback(m, -1, 0);
+#endif
+#ifdef COLI_CUDA
+        q36cc_host_wrote(m, 0);
+        q36cc_rollback(m, -1, 0);
+#endif
+    }
+    return result;
+}
+#endif
 /* a checkpoint's state: the DeltaNet layers' (a pin's), every ring's rows and positions */
 typedef struct { Q36PinState *st; void **rk, **rv; int *ring_pos; int R, n_layers; } Q36PsState;
 static void q36_ps_state_free(void *v) {
@@ -9814,6 +9938,9 @@ static void q36_ps_save(Model *m, const int *ids, int P, int with_state) {
     void *st = NULL; size_t sb = 0;
     if (with_state && q36_ps_needs_state(m) && !(st = q36_ps_state_save(m, &sb))) { free(parts); return; }
     coli_ps_save(&g_q36_ps, ids, P, parts, np, st, sb, q36_ps_state_free, compat_mem_available_gb() * 1024.0);
+#if defined(__linux__) || defined(__APPLE__)
+    if (with_state) q36_disk_save(m, ids, P);
+#endif
     free(parts);
 }
 /* The deepest prefix the store holds of ids[0, np), when it reaches past `held` positions: its rows
@@ -11385,9 +11512,21 @@ static int q36_serve_start(Model *m, ServeReq *q, int **ids_out, int *np_out, fl
     }
     /* the prompt the store holds further than the slot does: another conversation's on the same
      * system prompt, or this one's before another took the slot (q36_ps_take) */
+    const char *reuse_source = reuse || rewind ? "slot" : "cold";
+    double restore_ms = 0;
     if (q->logprobs == 0 && !pes_logit) {
+        double restore_start = now_s();
         int got = q36_ps_take(m, ids, np, reuse > rewind ? reuse : rewind);
-        if (got) { reuse = got; rewind = 0; g_pin_use_logit = 0; }
+        if (got) { reuse = got; rewind = 0; g_pin_use_logit = 0; reuse_source = "ram";
+                   restore_ms = (now_s() - restore_start) * 1e3; }
+#if defined(__linux__) || defined(__APPLE__)
+        if (getenv("COLI_PREFIX_DISK_NAMESPACE") && q36_ps_on(m)) {
+            restore_start = now_s();
+            got = q36_disk_take(m, ids, np, reuse > rewind ? reuse : rewind);
+            if (got) { reuse = got; rewind = 0; g_pin_use_logit = 0; reuse_source = "disk";
+                       restore_ms = (now_s() - restore_start) * 1e3; }
+        }
+#endif
     }
     g_echo_k = q->logprobs; g_echo_id = q->id;
 #ifdef QWEN36_METAL_GRAPH
@@ -11441,7 +11580,8 @@ static int q36_serve_start(Model *m, ServeReq *q, int **ids_out, int *np_out, fl
 #ifdef QWEN36_METAL_GRAPH
     if (m->graph && !kv_prefix_off()) snap_armed = snap_cut > reuse && qg_snapshot_arm(m, snap_cut);
 #endif
-    printf("PREFILL %s %d %d\n", q->id, reuse, np - reuse);
+    printf("PREFILL %s %d %d %s %.3f\n", q->id, reuse, np - reuse,
+           reuse ? reuse_source : "cold", reuse ? restore_ms : 0);
     fflush(stdout);
     /* Per-REQUEST state, not per-process: without this the server keeps the
      * first request's prefill flag and expert-collection set forever, so
@@ -11469,6 +11609,7 @@ static int q36_serve_start(Model *m, ServeReq *q, int **ids_out, int *np_out, fl
      * that arrives during its prompt is taken below, once the prompt is read. */
     Q36StepControl control = {serve_prefill_poll, q->id, Q36_CONTROL_NONE};
     g_q36_prompt_checks = 0;
+    double prefill_started = now_s();
     int prefill_control = q36_prompt_check(q->id);
     float *lo = NULL;
     if (!prefill_control && pes_logit) {   /* the prompt is the snapshot: nothing to read */
@@ -11521,6 +11662,8 @@ static int q36_serve_start(Model *m, ServeReq *q, int **ids_out, int *np_out, fl
         free(ids);
         return 0;
     }
+    printf("PREFILL_END %s %.3f\n", q->id, (now_s() - prefill_started) * 1e3);
+    fflush(stdout);
     qt_stats_mark();
 #ifdef QWEN36_METAL_GRAPH
     if (!m->graph)   /* both copy the CPU engine's state */

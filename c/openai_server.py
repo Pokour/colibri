@@ -8584,6 +8584,8 @@ class Engine:
         arch = family.id
         self.family = family
         self.model_dir = str(model)
+        self.disk_prefix_configured = bool((env or {}).get("COLI_PREFIX_DISK_NAMESPACE"))
+        self.disk_prefix_writable = self.disk_prefix_configured and (env or {}).get("COLI_PREFIX_DISK_SAVE") != "0"
         # The extended SUBMIT namespace, gated once at launch rather than per request: an
         # accepted-but-ignored opt-in is a silently wrong answer rather than an error. Two
         # flags, not one -- the numeric logprobs/echo channel (`logprobs=`) and
@@ -9054,9 +9056,16 @@ class Engine:
                         if entry.activity_update is not None:
                             entry.activity_update(prompt_tokens=prompt_tokens)
                         entry.events.put(("accept", {"prompt_tokens": prompt_tokens}))
-                elif kind == "PREFILL" and len(fields) == 4:
+                elif kind == "PREFILL" and len(fields) in (4, 6):
                     if fields[2].isdigit() and fields[3].isdigit():
                         metrics = {"reused_prompt_tokens": int(fields[2]), "fresh_prompt_tokens": int(fields[3])}
+                        if len(fields) == 6 and fields[4] in ("cold", "slot", "ram", "disk"):
+                            try:
+                                restore_ms = float(fields[5])
+                            except ValueError:
+                                restore_ms = None
+                            if restore_ms is not None and math.isfinite(restore_ms) and restore_ms >= 0:
+                                metrics.update(cache_source=fields[4], cache_restore_ms=restore_ms)
                         with self.live_lock:
                             live = self.live.get(fields[1])
                             if live is not None:
@@ -9065,12 +9074,26 @@ class Engine:
                             entry = self.pending.get(fields[1])
                         if entry is not None and entry.activity_update is not None:
                             entry.activity_update(**metrics)
+                elif kind == "PREFILL_END" and len(fields) == 3:
+                    try:
+                        prefill_ms = float(fields[2])
+                    except ValueError:
+                        prefill_ms = -1
+                    if math.isfinite(prefill_ms) and prefill_ms >= 0:
+                        with self.live_lock:
+                            live = self.live.get(fields[1])
+                            if live is not None:
+                                live["prefill_ms"] = prefill_ms
+                        with self.pending_lock:
+                            entry = self.pending.get(fields[1])
+                        if entry is not None and entry.activity_update is not None:
+                            entry.activity_update(prefill_ms=prefill_ms)
                 elif kind == "DONE" and len(fields) >= 7:
                     request_id = fields[1]
                     stats = self._stats(fields[2:])
                     with self.live_lock:
                         live = self.live.pop(request_id, None) or {}
-                    for key in ("reused_prompt_tokens", "fresh_prompt_tokens"):
+                    for key in ("reused_prompt_tokens", "fresh_prompt_tokens", "cache_source", "cache_restore_ms", "prefill_ms"):
                         if key in live:
                             stats[key] = live[key]
                     if live.get("first") is not None:
@@ -9169,7 +9192,8 @@ class Engine:
                     span = now - r[0]              # stalled: the recent rate falls
                 cur = (len(r) - 1) / span if len(r) > 1 and span > 0 else 0.0
                 out.append({"state": "writing" if first else "reading",
-                            **{k: lv[k] for k in ("activity_id", "reused_prompt_tokens", "fresh_prompt_tokens")
+                            **{k: lv[k] for k in ("activity_id", "reused_prompt_tokens", "fresh_prompt_tokens",
+                                                  "cache_source", "cache_restore_ms")
                                if lv.get(k) is not None},
                             "elapsed_s": round(now - lv["started"], 3),
                             "read_s": round((first or now) - lv["started"], 3),
@@ -10345,6 +10369,7 @@ class APIHandler(BaseHTTPRequestHandler):
                     if hwinfo: payload["hwinfo"] = hwinfo
                     payload["capabilities"] = self.server.capabilities()
                     eng = self.server.engine
+                    payload["disk_prefix_configured"] = getattr(eng, "disk_prefix_configured", False)
                     payload.update(self._request_activity())
                     payload["system"] = _system_stats(eng)
                     if is_image_engine(self.server.engine):
@@ -10463,7 +10488,9 @@ class APIHandler(BaseHTTPRequestHandler):
                 return
             self.server.activity_capture_until = 0
             allowed = ("model", "messages", "prompt", "system", "tools", "tool_choice", "temperature",
-                       "top_p", "top_k", "max_tokens", "max_completion_tokens", "stream")
+                       "top_p", "top_k", "max_tokens", "max_completion_tokens", "stream",
+                       "enable_thinking", "reasoning_effort", "chat_template_kwargs",
+                       "add_generation_prompt", "continue_assistant")
             payload = {key: body[key] for key in allowed if key in body}
             sections = collections.Counter()
             def size(value):
@@ -10481,6 +10508,7 @@ class APIHandler(BaseHTTPRequestHandler):
             if len(json.dumps(payload).encode("utf-8")) > 131072:
                 payload = None
             self.server.activity_capture = {"id": request_id, "payload": payload, "section_bytes": dict(sections),
+                                            "client": self._activity["client"], "endpoint": self._activity["endpoint"],
                                             "oversize": payload is None, "expires": now + 300}
         def expire():
             with self.server.activity_lock:
@@ -10544,6 +10572,17 @@ class APIHandler(BaseHTTPRequestHandler):
     def _activity_update(self, **fields):
         self._update_activity_row(getattr(self, "_activity", None), **fields)
 
+    def _start_activity(self, request_id, path, client):
+        activity = {"id": request_id, "stage": "receiving", "model": self.server.model_id,
+                    "client": client, "started": time.monotonic(), "endpoint": path,
+                    "timeline": [{"stage": "receiving", "at_s": 0}]}
+        self._activity = activity
+        self._activity_cancel = threading.Event()
+        _request_activity_context.id = request_id
+        _request_activity_context.update = lambda **fields: self._update_activity_row(activity, **fields)
+        with self.server.activity_lock:
+            self.server.activity_active[request_id] = (activity, self._activity_cancel)
+
     def _update_activity_row(self, activity, **fields):
         if activity is not None:
             with self.server.activity_lock:
@@ -10570,6 +10609,24 @@ class APIHandler(BaseHTTPRequestHandler):
             self.require_auth()
             path = urlsplit(self.path).path
             parts = path.split("/")
+            if path == "/v1/requests/capture/prewarm":
+                if self.client_address[0] not in ("127.0.0.1", "::1") or self.headers.get("Content-Length", "0") != "0":
+                    raise APIError(403, "Prewarming is a local action without a request body.", None, "forbidden")
+                if not getattr(self.server.engine, "disk_prefix_configured", False):
+                    raise APIError(409, "Enable disk checkpoints and restart this model first.", None, "cache_disabled")
+                if not getattr(self.server.engine, "disk_prefix_writable", True):
+                    raise APIError(409, "Enable checkpoint saving before prewarming.", None, "cache_read_only")
+                with self.server.activity_lock:
+                    capture = self.server.activity_capture
+                    if (not capture or not capture["payload"] or capture["expires"] <= time.monotonic()
+                            or capture["endpoint"] != "/v1/chat/completions" or capture["client"] != "OpenCode"):
+                        raise APIError(409, "Capture an OpenCode chat request before prewarming.", None, "capture_missing")
+                    body = dict(capture["payload"], max_tokens=1, max_completion_tokens=1, stream=False)
+                self.check_model(body)
+                self._start_activity(request_id, path, "Colibri prewarm")
+                # A captured provider request follows the real chat renderer. Its reply
+                # goes to the diagnostics browser, which does not execute agent tools.
+                return self.chat_completion(body, request_id)
             if parts[:4] == ["", "v1", "requests", "capture"] and len(parts) == 5 and parts[4] in ("arm", "clear"):
                 if self.headers.get("Content-Length", "0") != "0":
                     raise APIError(400, "Capture controls do not accept a request body.", None, "invalid_request")
@@ -10591,16 +10648,7 @@ class APIHandler(BaseHTTPRequestHandler):
                 return
             if path in ("/v1/chat/completions", "/v1/completions", "/v1/messages"):
                 agent = self.headers.get("User-Agent", "").lower()
-                self._activity = {"id": request_id, "stage": "receiving", "model": self.server.model_id,
-                                  "client": "OpenCode" if "opencode" in agent else "Unknown client",
-                                  "started": time.monotonic(), "endpoint": path,
-                                  "timeline": [{"stage": "receiving", "at_s": 0}]}
-                self._activity_cancel = threading.Event()
-                _request_activity_context.id = request_id
-                _request_activity_context.update = lambda **fields: self._update_activity_row(activity, **fields)
-                activity = self._activity
-                with self.server.activity_lock:
-                    self.server.activity_active[request_id] = (self._activity, self._activity_cancel)
+                self._start_activity(request_id, path, "OpenCode" if "opencode" in agent else "Unknown client")
             try:
                 body = self.read_json()
             except TimeoutError:
@@ -11576,7 +11624,8 @@ class APIHandler(BaseHTTPRequestHandler):
                 reply = {"id": completion_id, "object": object_name, "created": created,
                          "model": self.server.model_id, "choices": [choice], "usage": self.usage(stats)}
                 self._activity_update(**self.usage(stats), finish_reason=choice["finish_reason"],
-                                      **{k: stats[k] for k in ("reused_prompt_tokens", "fresh_prompt_tokens", "prompt_read_s") if k in stats})
+                                      **{k: stats[k] for k in ("reused_prompt_tokens", "fresh_prompt_tokens",
+                                         "prompt_read_s", "prefill_ms", "tokens_per_second") if k in stats})
                 if compaction:
                     reply["compaction"] = compaction
                 self.send_json(200, reply, request_id, queue_headers)
@@ -11798,7 +11847,8 @@ class APIHandler(BaseHTTPRequestHandler):
                                           "finish_reason": finish})
             event([final_choice])
             self._activity_update(**self.usage(stats), finish_reason=finish,
-                                  **{k: stats[k] for k in ("reused_prompt_tokens", "fresh_prompt_tokens", "prompt_read_s") if k in stats})
+                                  **{k: stats[k] for k in ("reused_prompt_tokens", "fresh_prompt_tokens",
+                                     "prompt_read_s", "prefill_ms", "tokens_per_second") if k in stats})
             if include_usage:
                 event([], self.usage(stats))
             if connected:

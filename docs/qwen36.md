@@ -133,6 +133,33 @@ slot reads only what is new. The budget is a quarter of the free RAM at the firs
 entry that would leave less than 1.5 GiB free goes only when older ones make the room. Off with the
 MTP head (its rows live on its device), for a picture's prompt and for a read-out.
 
+### Restart-safe checkpoints
+
+Disk checkpoints are opt-in on Linux and macOS for Qwen models served by
+`qwen36`. Enable them in **Settings → Context & Cache**, or start the gateway
+with `coli serve --model DIR --prefix-disk-cache`. The launcher prepares a
+private namespace from local model file identities, tokenizer and template metadata,
+engine identity, and runtime settings. Large weight files use inode, size, and
+nanosecond timestamps so startup does not have to reread all the weights.
+
+At the RAM store's existing message and turn boundaries, Colibri can also
+save the computed attention rows, recurrent and convolution state, ring state,
+and token IDs. It validates the complete payload and exact token prefix before
+changing the live state. A corrupt or incompatible checkpoint falls back to
+normal inference. The disk budget and LRU eviction apply per namespace.
+Checkpoint files can contain sensitive context and are kept in private local
+directories. Clearing them does not delete OpenCode sessions or the active
+engine's RAM cache.
+
+Agent Processes reports cache source, measured restoration and prefill time,
+and fresh versus reused tokens. The manual prewarm control replays a captured
+OpenCode chat request in Colibri with one output token. It does not execute
+OpenCode tools. Keep the project and model consistent to reuse the prefix.
+
+To verify an installed checkpoint across independent gateway processes, run
+`python3 c/tests/prefix_disk_smoke.py DIR --corrupt`. Add `--gpu none` for
+the CPU path.
+
 A request from the store gets the logits a fresh read gives: on Qwen3.6-35B-A3B the 12 steps
 after a 9,757-token prompt, every step's top five logits to six decimals, the same on the CUDA
 chain and on the Vulkan chain as with the prompt read whole (`tests/test_qwen36_prefix_store.py`

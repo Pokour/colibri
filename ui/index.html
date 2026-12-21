@@ -909,7 +909,7 @@ a.cite{display:inline-grid;place-items:center;min-width:17px;height:17px;padding
       <nav class="settings-nav" aria-label="Settings sections">
         <small>Set up</small><a href="#st-runtime">Runtime</a><a href="#st-models">Models</a>
         <a href="#st-agents">Agents</a><a href="#st-conn">Connection</a>
-        <small>Tune</small><a href="#st-model">Browser Chat</a><a href="#st-sys">Performance</a>
+        <small>Tune</small><a href="#st-model">Browser Chat</a><a href="#st-sys">Performance</a><a href="#st-cache">Context &amp; Cache</a>
         <small>Manage</small><a href="#st-diagnostics">Diagnostics</a><a href="#st-gen">Appearance</a>
       </nav>
       <div class="settings-panel-content">
@@ -944,6 +944,14 @@ a.cite{display:inline-grid;place-items:center;min-width:17px;height:17px;padding
           <div id="agentConnectionChecks" class="sub" role="status"></div>
           <label class="field"><span>Saved project profile</span><select class="select" id="agentProfile"><option value="">Select a project</option></select></label>
           <label class="field"><span>API model ID</span><input class="input" id="agentModelId"></label>
+          </div>
+          <div class="settings-group"><h3>OpenCode sessions</h3>
+            <div class="row settings-actions"><button class="sbtn" id="openCodeSessionsLoad">Load project sessions</button>
+              <button class="sbtn" id="openCodeSessionNew">New session</button>
+              <button class="sbtn" id="openCodeSessionLatest">Resume latest</button></div>
+            <div class="row settings-actions"><select class="select" id="openCodeSession" aria-label="OpenCode session"><option value="">Select a session</option></select>
+              <button class="sbtn" id="openCodeSessionResume">Resume selected</button></div>
+            <pre class="settings-output" id="openCodeSessionStatus" role="status"></pre>
           </div>
           <div class="settings-group"><h3>Project preferences</h3>
           <div class="row settings-actions"><button class="sbtn" id="agentInspect">Load project agents</button>
@@ -999,6 +1007,27 @@ a.cite{display:inline-grid;place-items:center;min-width:17px;height:17px;padding
           <div class="row"><span class="status" id="schedStatus" data-ok="false"><i></i>Scheduler</span><span class="spacer"></span><span class="sub" style="margin:0" id="sysArch"></span></div>
           <div class="kv" id="sysKv"></div>
           <div id="sysTiers"></div>
+        </div>
+        <div class="card form settings-panel" id="st-cache" hidden>
+          <h2 class="h2">Context &amp; Cache</h2>
+          <p class="sub">Save local Qwen inference checkpoints across restarts. They contain sensitive conversation state. Changes apply after a restart.</p>
+          <label><input type="checkbox" id="prefixDiskEnabled"> Enable persistent disk checkpoints</label>
+          <div class="row">
+            <label><input type="checkbox" id="prefixDiskRestore"> Restore compatible checkpoints</label>
+            <label><input type="checkbox" id="prefixDiskWrite"> Save checkpoints automatically</label>
+          </div>
+          <div class="grid2">
+            <label class="field"><span>Disk limit per model namespace (MiB)</span><input type="number" min="1" max="1048576" class="input" id="prefixDiskLimit"></label>
+            <label class="field"><span>RAM prefix limit (MiB)</span><input type="number" min="1" max="1048576" class="input" id="prefixRamLimit" placeholder="Automatic"></label>
+          </div>
+          <label class="field"><span>Private cache directory</span><input class="input" id="prefixDiskRoot" placeholder="Colibri application data"></label>
+          <div class="row settings-actions"><button class="sbtn sbtn--primary" id="prefixCacheSave">Save settings</button>
+            <button class="sbtn" id="prefixCacheRefresh">Refresh</button><button class="sbtn" id="prefixCacheClear">Clear all checkpoints</button>
+            <button class="sbtn" id="prefixCachePrewarm">Prewarm captured OpenCode request</button>
+          </div>
+          <div class="sub" id="prefixCacheStatus" role="status"></div>
+          <div class="sub" id="prefixCacheEffective"></div>
+          <div id="prefixCacheEntries" class="settings-model-list"></div>
         </div>
         <div class="card form settings-panel" id="st-diagnostics" hidden><h2 class="h2">Diagnostics</h2>
           <p class="sub">Capture the next text request for five minutes. Messages may contain files or secrets.</p>
@@ -1409,6 +1438,7 @@ function setView(v){let sec=null;if(!document.getElementById('view-'+v)){const e
     const panel=sec?.classList.contains('settings-panel')?sec:stPanel;
     showSettingsPanel(panel);updateRuntime();
     if(panel.id==='st-runtime'||panel.id==='st-models')loadRuntimeCatalog(true);
+    if(panel.id==='st-cache')loadPrefixCache();
   }else{
     if(location.hash!=='#'+v)history.replaceState(null,'','#'+v);
     if(sec)requestAnimationFrame(()=>sec.scrollIntoView({block:'start'}));
@@ -2289,6 +2319,9 @@ function renderEngineActivity(health,active,recent,stages,requestStage){
         processMetric(value,unit)+'</strong></div>').join('')+'</div>'+
       (cacheKnown?'<label class="engine-cache"><small>'+nf(reused)+' of '+nf(input)+' input tokens reused</small>'+
         '<progress max="'+input+'" value="'+reused+'" aria-label="Share of input tokens reused"></progress></label>':'')+
+      (row?.cache_source?'<p class="sub">Cache: '+esc(row.cache_source)+
+        ' · Restore: '+processMetric(row.cache_restore_ms,' ms')+
+        (cacheKnown?' · '+processMetric(100*reused/input,'%')+' reused':'')+'</p>':'')+
       (generating?'<p class="sub">First text: '+processMetric(row?.first_output_s,'s')+' · Average generation: '+
         processMetric(turn?.tok_s,' tok/s')+'</p>':'')+
       (generating&&engineSamples.length>1?'<svg class="engine-speed" viewBox="0 0 104 48" preserveAspectRatio="none" role="img" aria-label="Recent generation speed">'+
@@ -2338,6 +2371,11 @@ function renderAgentProcesses(health,profile){
       ['Queue wait',processMetric(selected.queue_s,'s')],['Time to first streamed text',processMetric(selected.first_output_s,'s')],
       ['Input tokens',processMetric(selected.prompt_tokens)],['Output tokens',processMetric(selected.completion_tokens)],
       ['Reused prefix',processMetric(selected.reused_prompt_tokens)],['New prompt tokens',processMetric(selected.fresh_prompt_tokens)],
+      ['Cache source',selected.cache_source],['Cache restore',processMetric(selected.cache_restore_ms,' ms')],
+      ['Cache hit ratio',selected.prompt_tokens>0&&Number.isFinite(selected.reused_prompt_tokens)?
+        processMetric(100*selected.reused_prompt_tokens/selected.prompt_tokens,'%'):'—'],
+      ['Engine prefill',processMetric(selected.prefill_ms,' ms')],
+      ['Generation rate',processMetric(selected.tokens_per_second,' tok/s')],
       ['Prompt read',processMetric(selected.prompt_read_s??selected.read_s,'s')],['Live generation rate',processMetric(selected.tok_s_now,' tok/s')],
       ['Effective output limit',processMetric(selected.max_output_tokens)],['HTTP status',selected.http_status],
       ['Finish reason',selected.finish_reason],['Error code',selected.error_code],
@@ -2395,6 +2433,7 @@ $('#agentCompareSelected').onclick=()=>{
   if(!agentComparisonBase||!agentSelectedRow)return;
   const rows=[
     ['Input tokens','prompt_tokens',''],['Reused prefix','reused_prompt_tokens',''],
+    ['Disk restore','cache_restore_ms',' ms'],['Engine prefill','prefill_ms',' ms'],
     ['Queue wait','queue_s','s'],['Prompt read','prompt_read_s','s'],['First streamed text','first_output_s','s'],
     ['Output tokens','completion_tokens',''],['Total','elapsed_s','s'],
   ];
@@ -2771,6 +2810,71 @@ $('#agentRescan').onclick=()=>loadAgents(true);
 loadAgents();
 
 let runtimeBusy=false, runtimeSnapshot={}, agentTestController=null, previousBaseline=null;
+async function prefixCacheRequest(action='',data){
+  const response=await fetch('/runtime/cache'+(action?'/'+action:''),data?
+    {method:'POST',headers:AH,body:JSON.stringify(data)}:{});
+  const result=await response.json();
+  if(!response.ok)throw new Error(result.error||'Cache settings unavailable.');
+  return result;
+}
+async function loadPrefixCache(){
+  try{
+    const data=await prefixCacheRequest();
+    $('#prefixDiskEnabled').checked=data.settings.enabled;
+    $('#prefixDiskRestore').checked=data.settings.restore;
+    $('#prefixDiskWrite').checked=data.settings.save;
+    $('#prefixDiskLimit').value=data.settings.disk_mb;
+    $('#prefixRamLimit').value=data.settings.ram_mb??'';
+    $('#prefixDiskRoot').value=data.settings.root;
+    setT('#prefixCacheStatus',data.entries.length+' checkpoints · '+fmt(data.entries.reduce((n,e)=>n+e.bytes,0)/1048576)+' MiB · '+data.root);
+    const groups=new Map();
+    for(const entry of data.entries){
+      if(!groups.has(entry.namespace))groups.set(entry.namespace,[]);
+      groups.get(entry.namespace).push(entry);
+    }
+    $('#prefixCacheEntries').innerHTML=[...groups].map(([namespace,entries])=>
+      '<div class="settings-group"><div class="row"><b>'+esc(entries[0].model)+'</b><span class="spacer"></span>'+
+      '<button class="sbtn" data-cache-namespace="'+esc(namespace)+'">Clear model cache</button></div>'+
+      entries.map(entry=>'<div class="settings-model-row"><span>'+esc(fmt(entry.bytes/1048576))+' MiB · '+
+        esc(new Date(entry.last_access*1000).toLocaleString())+'</span><button class="sbtn" data-cache-namespace="'+esc(namespace)+
+        '" data-cache-entry="'+esc(entry.id)+'">Delete checkpoint</button></div>').join('')+'</div>'
+    ).join('')||'<p class="sub">No disk checkpoints.</p>';
+  }catch(e){setT('#prefixCacheStatus',e.message)}
+}
+$('#prefixCacheRefresh').onclick=loadPrefixCache;
+$('#prefixCacheSave').onclick=async ()=>{
+  try{
+    await prefixCacheRequest('save',{enabled:$('#prefixDiskEnabled').checked,
+      restore:$('#prefixDiskRestore').checked,save:$('#prefixDiskWrite').checked,
+      disk_mb:Number($('#prefixDiskLimit').value),ram_mb:$('#prefixRamLimit').value?Number($('#prefixRamLimit').value):null,
+      root:$('#prefixDiskRoot').value.trim()});
+    await loadPrefixCache();
+    setT('#prefixCacheStatus','Saved. Restart the gateway to apply these settings.');
+  }catch(e){setT('#prefixCacheStatus',e.message)}
+};
+async function clearPrefixCache(data){
+  if(!confirm('Delete these saved inference checkpoints?'))return;
+  try{await prefixCacheRequest('clear',data);await loadPrefixCache()}
+  catch(e){setT('#prefixCacheStatus',e.message)}
+}
+$('#prefixCacheClear').onclick=()=>clearPrefixCache({});
+$('#prefixCachePrewarm').onclick=async event=>{
+  const button=event.currentTarget;button.disabled=true;
+  setT('#prefixCacheStatus','Replaying the captured OpenCode input. No tools will run.');
+  try{
+    const response=await fetch('/v1/requests/capture/prewarm',{method:'POST',
+      headers:{...H(),'X-Colibri-UI':'1'},signal:AbortSignal.timeout(180000)});
+    if(!response.ok)throw new Error(await errText(response));
+    await response.json();
+    await loadPrefixCache();
+    setT('#prefixCacheStatus','Prewarm request completed. Refresh to inspect saved checkpoints.');
+  }catch(e){setT('#prefixCacheStatus',e.message)}
+  finally{button.disabled=false}
+};
+$('#prefixCacheEntries').onclick=event=>{
+  const button=event.target.closest('[data-cache-namespace]');
+  if(button)clearPrefixCache({namespace:button.dataset.cacheNamespace,entry:button.dataset.cacheEntry});
+};
 let settingsHealth, startupOptionsInitialized=false, agentPreviewConfig, agentProjectPreview;
 let agentProfiles=load('colibri.agentProfiles')||{};
 function renderAgentProfiles(){
@@ -2852,6 +2956,10 @@ async function updateRuntime(){
   ]);
   runtimeSnapshot=rt;
   settingsHealth=h;
+  setT('#prefixCacheEffective',h?.status==='ok'?
+    (h.disk_prefix_configured?'Running gateway has a persistent namespace configured. Check Agent Processes for actual disk hits.':
+      'The running gateway has no persistent namespace configured.'):
+    'No running gateway. Saved options apply on the next launch.');
   if(rt.managed&&!startupOptionsInitialized){
     for(const [key,id] of Object.entries(launchFields))$('#'+id).value=rt.launch_options?.[key]??'';
     startupOptionsInitialized=true;
@@ -2971,7 +3079,8 @@ for(const [id,action] of [['captureArm','arm'],['captureRead','read'],['captureC
 $('#exportDiagnostics').onclick=()=>{
   const h=settingsHealth||{};
   const fields=['id','client','model','stage','endpoint','elapsed_s','queue_s','first_output_s','prompt_tokens',
-    'completion_tokens','reused_prompt_tokens','fresh_prompt_tokens','prompt_read_s','max_output_tokens',
+    'completion_tokens','reused_prompt_tokens','fresh_prompt_tokens','prompt_read_s','prefill_ms',
+    'cache_source','cache_restore_ms','tokens_per_second','max_output_tokens',
     'http_status','finish_reason','error_code','tool_calls','tool_output_unparsed','timeline'];
   const summary=row=>Object.fromEntries(fields.filter(key=>row[key]!==undefined).map(key=>[key,row[key]]));
   downloadSettingsFile('colibri-diagnostics.json',{captured_at:new Date().toISOString(),status:h.status,
@@ -2987,10 +3096,29 @@ function agentProjectSettings(){
 }
 async function editAgentProject(action,body){
   const response=await fetch('/runtime/opencode/'+action,{method:'POST',headers:AH,body:JSON.stringify(body),
-    signal:AbortSignal.timeout(action==='test'?(body.agent?125000:65000):5000)});
+    signal:AbortSignal.timeout(action==='test'?(body.agent?125000:65000):action==='sessions'?45000:12000)});
   const data=await response.json();
   if(!response.ok)throw new Error(data.error||'HTTP '+response.status);
   return data;
+}
+for(const [id,action] of [['openCodeSessionsLoad','sessions'],['openCodeSessionNew','new'],
+  ['openCodeSessionLatest','resume-latest'],['openCodeSessionResume','resume']]){
+  $('#'+id).onclick=async event=>{
+    const button=event.currentTarget;button.disabled=true;
+    setT('#openCodeSessionStatus','Working…');
+    try{
+      const result=await editAgentProject(action,{folder:$('#agentDir').value.trim(),session:$('#openCodeSession').value,
+        agent:$('#agentEditId').value.trim()});
+      if(action==='sessions'){
+        $('#openCodeSession').replaceChildren(new Option('Select a session',''),
+          ...(result.sessions||[]).map(row=>new Option(row.title||row.id,row.id)));
+        const sources=(result.sources||[]).map(row=>row.path+(row.model?' · '+JSON.stringify(row.model):''));
+        const effective=result.effective_agent?'Effective agent: '+JSON.stringify(result.effective_agent,null,2):'';
+        setT('#openCodeSessionStatus',[result.version+' · '+result.executable,result.folder,...sources,effective].filter(Boolean).join('\n'));
+      }else setT('#openCodeSessionStatus','Terminal launch requested.');
+    }catch(e){setT('#openCodeSessionStatus',e.message)}
+    finally{button.disabled=false}
+  };
 }
 let projectAgentEntries={};
 function showProjectAgent(){

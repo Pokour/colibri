@@ -57,6 +57,23 @@ class Runtime:
         except FileNotFoundError:
             return ""
 
+    def context_cache(self, action, data=None):
+        from prefix_cache_config import cache_entries, cache_settings
+
+        settings = cache_settings(self.setup.load_prefix_cache_settings())
+        if action == "save":
+            settings = cache_settings(data)
+            with self.lock:
+                self.setup.save_prefix_cache_settings(settings)
+        root = settings["root"] or str(Path(self.setup.setup_home()) / "cache" / "models")
+        if action == "clear":
+            if data.get("entry") and not data.get("namespace"):
+                raise ValueError("Specify the entry's model namespace.")
+            removed = cache_entries(root, data.get("namespace"), data.get("entry"), clear=True)
+            return {"removed": len(removed)}
+        return {"settings": settings, "entries": cache_entries(root), "root": root,
+                "requires_restart": True}
+
     @staticmethod
     def launch_options(options):
         if not isinstance(options, dict):

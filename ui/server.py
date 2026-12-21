@@ -17,7 +17,7 @@ with neither it answers 404 and the page says the feature is not available.
 Streams (chat in SSE) are passed through chunk by chunk. A confirmed client reset
 or failed response write closes upstream. A client that only closes its request
 write side can still read its response."""
-import argparse, errno, hmac, ipaddress, json, os, secrets, signal, sys, threading, time, urllib.parse
+import argparse, errno, hmac, ipaddress, json, os, secrets, signal, subprocess, sys, threading, time, urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -351,6 +351,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, self.runtime.status())
             if path == "/runtime/log" and self.command == "GET":
                 return self._json(200, {"log": self.runtime.log_tail()})
+            if path == "/runtime/cache" and self.command == "GET":
+                try:
+                    return self._json(200, self.runtime.context_cache("read"))
+                except (OSError, ValueError, ImportError) as error:
+                    return self._json(409, {"error": str(error)})
             if self.command == "POST":
                 length = self.headers.get("Content-Length", "0")
                 limit = 32768 if path.startswith("/runtime/opencode/") else 8192
@@ -363,6 +368,20 @@ class Handler(BaseHTTPRequestHandler):
                         raise ValueError
                 except ValueError:
                     return self._json(400, {"error": "Invalid runtime request"})
+                if path in ("/runtime/cache/save", "/runtime/cache/clear"):
+                    try:
+                        return self._json(200, self.runtime.context_cache(path.rsplit("/", 1)[-1], data))
+                    except (OSError, ValueError, ImportError) as error:
+                        return self._json(409, {"error": str(error)})
+                if path in ("/runtime/opencode/sessions", "/runtime/opencode/new",
+                            "/runtime/opencode/resume", "/runtime/opencode/resume-latest"):
+                    try:
+                        action = path.rsplit("/", 1)[-1]
+                        return self._json(200, agents.opencode_sessions(
+                            "list" if action == "sessions" else action, data.get("folder"), data.get("session"),
+                            data.get("agent")))
+                    except (OSError, ValueError, subprocess.TimeoutExpired) as error:
+                        return self._json(409, {"error": str(error)})
                 if path in ("/runtime/opencode/inspect", "/runtime/opencode/preview", "/runtime/opencode/apply", "/runtime/opencode/restore"):
                     try:
                         return self._json(200, opencode_config.project_config(path.rsplit("/", 1)[-1], data))
