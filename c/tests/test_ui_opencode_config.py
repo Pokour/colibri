@@ -9,6 +9,20 @@ from opencode_config import project_config
 
 
 class OpenCodeConfigTest(unittest.TestCase):
+    def test_inspect_and_update_one_agent(self):
+        with tempfile.TemporaryDirectory() as folder:
+            file = Path(folder) / "opencode.jsonc"
+            file.write_text('{"agents":{"local-edit":{"mode":"primary","system":"old","description":"keep"}}}')
+            data = {"folder": folder, "model": "model", "agent": "local-edit", "system": "new",
+                    "permissions": [{"action": "edit", "resource": "*", "effect": "allow"}]}
+            self.assertEqual(project_config("inspect", data)["agents"]["local-edit"]["system"], "old")
+            preview = project_config("preview", data)
+            self.assertTrue(project_config("apply", {**data, **preview})["applied"])
+            result = project_config("inspect", data)["agents"]["local-edit"]
+            self.assertEqual(result["system"], "new")
+            self.assertEqual(result["permissions"], data["permissions"])
+            self.assertIn('"description":"keep"', file.read_text())
+
     def test_preview_apply_and_restore_preserve_existing_jsonc(self):
         with tempfile.TemporaryDirectory() as folder:
             file = Path(folder) / "opencode.jsonc"

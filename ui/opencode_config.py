@@ -13,6 +13,25 @@ _MODEL = re.compile(r"[A-Za-z0-9._:-]{1,128}")
 _LOCK = threading.Lock()
 _UNDO = {}
 _MAX_BYTES = 262144
+_AGENT = re.compile(r"[A-Za-z0-9._-]{1,64}")
+
+
+def agent_fields(data):
+    name = data.get("agent")
+    if not isinstance(name, str) or not _AGENT.fullmatch(name):
+        raise ValueError("Enter a valid agent ID.")
+    system, permissions = data.get("system"), data.get("permissions")
+    if not isinstance(system, str) or len(system) > 4096:
+        raise ValueError("System instructions must be text under 4,097 characters.")
+    if not isinstance(permissions, list) or len(permissions) > 32 or any(
+        not isinstance(rule, dict) or set(rule) != {"action", "resource", "effect"}
+        or not isinstance(rule["action"], str) or not rule["action"]
+        or not isinstance(rule["resource"], str) or not rule["resource"]
+        or rule["effect"] not in ("allow", "ask", "deny")
+        for rule in permissions
+    ):
+        raise ValueError("Enter up to 32 permission rules with action, resource and effect.")
+    return name, system, permissions
 
 
 def _tokens(source):
@@ -119,6 +138,18 @@ def project_config(action, data):
         path = _path(data.get("folder"))
         original = _read(path)
         fingerprint = _fingerprint(original)
+        before = original.decode("utf-8") if original is not None else "{}\n"
+        if action == "inspect":
+            root, _ = _parse(before)
+            if not isinstance(root, dict):
+                raise ValueError("Project configuration must be an object.")
+            agents = root.get("agents") or {}
+            if not isinstance(agents, dict):
+                raise ValueError("Project agents must be an object.")
+            return {"path": str(path), "agents": {
+                name: {key: agent[key] for key in ("mode", "system", "permissions") if key in agent}
+                for name, agent in agents.items() if isinstance(agent, dict)
+            }}
         if action == "restore":
             backup = _UNDO.get(path)
             if not backup or backup[0] != fingerprint:
@@ -129,13 +160,21 @@ def project_config(action, data):
         model = data.get("model")
         if not isinstance(model, str) or not _MODEL.fullmatch(model):
             raise ValueError("Enter a valid Colibri model ID.")
-        before = original.decode("utf-8") if original is not None else "{}\n"
         after = before
-        for keys, value in (
+        changes = [
             (("model",), "colibri/" + model),
             (("mcp", "solidcraft", "enabled"), not bool(data.get("lean"))),
             (("compaction", "auto"), bool(data.get("compaction"))),
-        ):
+        ]
+        if data.get("agent"):
+            agent, system, permissions = agent_fields(data)
+            root, _ = _parse(before)
+            entries = root.get("agents") if isinstance(root, dict) else None
+            if not isinstance(entries, dict) or agent not in entries:
+                changes.append((("agents", agent, "mode"), "primary"))
+            changes.extend([(("agents", agent, "system"), system),
+                            (("agents", agent, "permissions"), permissions)])
+        for keys, value in changes:
             after = _edit(after, keys, value)
         _parse(after)
         revision = _fingerprint(after.encode())

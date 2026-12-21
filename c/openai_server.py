@@ -9700,6 +9700,7 @@ class APIServer(ThreadingHTTPServer):
         self.activity_active = {}
         self.activity_recent = collections.deque(maxlen=50)
         self.activity_capture_until = 0
+        self.activity_capture_scope = "any"
         self.activity_capture = None
         self.scheduler.set_concurrency(engine_concurrency(engine, kv_slots))
         self.kv_slots = kv_slots
@@ -10433,8 +10434,12 @@ class APIHandler(BaseHTTPRequestHandler):
         with self.server.activity_lock:
             now = time.monotonic()
             if action == "arm":
+                scope = parse_qs(urlsplit(self.path).query).get("scope", ["any"])[0]
+                if scope not in ("any", "opencode", "opencode_tools"):
+                    raise APIError(400, "Unknown capture scope.", None, "invalid_request")
                 self.server.activity_capture = None
                 self.server.activity_capture_until = now + 300
+                self.server.activity_capture_scope = scope
             elif action == "clear":
                 self.server.activity_capture = None
                 self.server.activity_capture_until = 0
@@ -10442,6 +10447,7 @@ class APIHandler(BaseHTTPRequestHandler):
             if capture and capture["expires"] <= now:
                 self.server.activity_capture = capture = None
             result = {"armed": self.server.activity_capture_until > now,
+                      "scope": self.server.activity_capture_scope,
                       "capture": {k: v for k, v in capture.items() if k != "expires"} if capture else None}
         self.send_json(200, result, request_id)
 
@@ -10450,13 +10456,31 @@ class APIHandler(BaseHTTPRequestHandler):
             now = time.monotonic()
             if self.server.activity_capture_until <= now:
                 return
+            scope = self.server.activity_capture_scope
+            if scope != "any" and self._activity["client"] != "OpenCode":
+                return
+            if scope == "opencode_tools" and not body.get("tools"):
+                return
             self.server.activity_capture_until = 0
             allowed = ("model", "messages", "prompt", "system", "tools", "tool_choice", "temperature",
                        "top_p", "top_k", "max_tokens", "max_completion_tokens", "stream")
             payload = {key: body[key] for key in allowed if key in body}
+            sections = collections.Counter()
+            def size(value):
+                return len(json.dumps(value, ensure_ascii=False).encode("utf-8", errors="replace"))
+            messages = body.get("messages")
+            for message in messages if isinstance(messages, list) else ():
+                if isinstance(message, dict):
+                    role = message.get("role")
+                    label = {"system": "Instructions", "developer": "Instructions", "tool": "Tool results"}.get(
+                        role if isinstance(role, str) else "", "Conversation messages")
+                    sections[label] += size(message)
+            for key, label in (("system", "Instructions"), ("tools", "Tool definitions"), ("prompt", "Prompt")):
+                if key in payload:
+                    sections[label] += size(payload[key])
             if len(json.dumps(payload).encode("utf-8")) > 131072:
                 payload = None
-            self.server.activity_capture = {"id": request_id, "payload": payload,
+            self.server.activity_capture = {"id": request_id, "payload": payload, "section_bytes": dict(sections),
                                             "oversize": payload is None, "expires": now + 300}
         def expire():
             with self.server.activity_lock:

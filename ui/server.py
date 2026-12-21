@@ -353,7 +353,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, {"log": self.runtime.log_tail()})
             if self.command == "POST":
                 length = self.headers.get("Content-Length", "0")
-                if not length.isdecimal() or int(length) > 8192:
+                limit = 32768 if path.startswith("/runtime/opencode/") else 8192
+                if not length.isdecimal() or int(length) > limit:
                     self.close_connection = True
                     return self._json(400, {"error": "Invalid runtime request size"})
                 try:
@@ -362,7 +363,7 @@ class Handler(BaseHTTPRequestHandler):
                         raise ValueError
                 except ValueError:
                     return self._json(400, {"error": "Invalid runtime request"})
-                if path in ("/runtime/opencode/preview", "/runtime/opencode/apply", "/runtime/opencode/restore"):
+                if path in ("/runtime/opencode/inspect", "/runtime/opencode/preview", "/runtime/opencode/apply", "/runtime/opencode/restore"):
                     try:
                         return self._json(200, opencode_config.project_config(path.rsplit("/", 1)[-1], data))
                     except (OSError, ValueError, RecursionError) as error:

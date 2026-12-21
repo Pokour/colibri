@@ -3807,6 +3807,31 @@ class HTTPTest(unittest.TestCase):
         with control("clear") as response:
             self.assertIsNone(json.load(response)["capture"])
 
+    def test_capture_can_skip_auxiliary_opencode_requests(self):
+        root = self.base + "/v1/requests/capture"
+        auth = {"Authorization": "Bearer secret"}
+        with urlopen(Request(root + "/arm?scope=opencode_tools", method="POST", headers=auth), timeout=2):
+            pass
+        body = {"model": "test-model", "messages": [{"role": "user", "content": "check"}]}
+        def send(agent, tools=None):
+            data = dict(body, **({"tools": tools} if tools else {}))
+            headers = {**auth, "User-Agent": agent, "Content-Type": "application/json"}
+            with urlopen(Request(self.base + "/v1/chat/completions",
+                                 data=json.dumps(data).encode(), headers=headers), timeout=2):
+                pass
+        tools = [{"type": "function", "function": {"name": "read", "parameters": {"type": "object"}}}]
+        send("other", tools)
+        send("OpenCode")
+        with self.request("/v1/requests/capture") as response:
+            self.assertTrue(json.load(response)["armed"])
+        send("OpenCode", tools)
+        with self.request("/v1/requests/capture") as response:
+            result = json.load(response)
+        self.assertFalse(result["armed"])
+        self.assertGreater(result["capture"]["section_bytes"]["Tool definitions"], 0)
+        with urlopen(Request(root + "/clear", method="POST", headers=auth), timeout=2):
+            pass
+
     def test_models_report_the_context(self):
         """Agents size their own compaction from the listed context (#1973's limit)."""
         def entry():

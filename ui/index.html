@@ -946,6 +946,12 @@ a.cite{display:inline-grid;place-items:center;min-width:17px;height:17px;padding
           <label class="field"><span>API model ID</span><input class="input" id="agentModelId"></label>
           </div>
           <div class="settings-group"><h3>Project preferences</h3>
+          <div class="row settings-actions"><button class="sbtn" id="agentInspect">Load project agents</button>
+            <span class="sub" id="agentConfigSource"></span></div>
+          <label class="field"><span>Agent ID (optional)</span><input class="input" id="agentEditId" list="agentEditOptions" placeholder="local-edit"></label>
+          <datalist id="agentEditOptions"></datalist>
+          <label class="field"><span>System instructions</span><textarea class="area" id="agentEditSystem" rows="4" maxlength="4096"></textarea></label>
+          <label class="field"><span>Ordered permission rules (JSON array)</span><textarea class="area" id="agentEditPermissions" rows="6">[]</textarea></label>
           <label><input type="checkbox" id="agentLean" checked> Disable SolidCraft in the generated project settings</label>
           <label><input type="checkbox" id="agentCompaction" checked> Automatic context compaction</label>
           <div class="row"><button class="sbtn" id="agentProfileSave">Save browser profile</button><span class="sub" id="agentProfileStatus" role="status"></span></div>
@@ -964,6 +970,7 @@ a.cite{display:inline-grid;place-items:center;min-width:17px;height:17px;padding
             <button class="sbtn" id="agentTest">Test direct API</button><button class="sbtn" id="agentTestCancel" disabled>Cancel API test</button></div>
           <div id="agentTestResults" class="sub" role="status"></div>
           <p id="openCodeBaseline" class="sub">No OpenCode probe result yet.</p>
+          <p class="sub">With an agent ID selected, the test uses its saved instructions and compatible read/edit permissions on a disposable file.</p>
           </div>
         </div>
         <div class="card form settings-panel" id="st-model" hidden><h2 class="h2">Browser Chat</h2>
@@ -971,7 +978,7 @@ a.cite{display:inline-grid;place-items:center;min-width:17px;height:17px;padding
           <div class="grid2"><div class="field"><span>Modello</span><select class="select" id="setModel"></select></div>
           <div class="field"><span>Sessione KV <small>contesto isolato: la conversazione segue lo slot scelto</small></span><select class="select" id="setSlot"></select></div></div>
           <div class="grid2"><div class="field"><span>Temperatura <small id="tempOut">0,7</small></span><input type="range" class="range" min="0" max="2" step="0.1" value="0.7" id="tempIn"></div>
-          <div class="field"><span>Token di output massimi <small>vuoto: nessun limite, scrive finché non finisce</small></span><input class="input" type="number" min="16" step="16" id="maxTokIn" placeholder="nessun limite"></div></div>
+          <div class="field"><span>Output token limit <small>Blank uses the gateway’s limit.</small></span><input class="input" type="number" min="16" step="16" id="maxTokIn" placeholder="Gateway default"></div></div>
           <div class="field"><span>Ragionamento</span><div class="seg" id="segReason"><button>Spento</button><button>Acceso</button></div></div>
         </div>
         <div class="card form settings-panel" id="st-conn" hidden><h2 class="h2">Connection</h2>
@@ -995,6 +1002,10 @@ a.cite{display:inline-grid;place-items:center;min-width:17px;height:17px;padding
         </div>
         <div class="card form settings-panel" id="st-diagnostics" hidden><h2 class="h2">Diagnostics</h2>
           <p class="sub">Capture the next text request for five minutes. Messages may contain files or secrets.</p>
+          <label class="field"><span>Request source</span><select class="select" id="captureScope">
+            <option value="opencode_tools">OpenCode requests that include tools</option>
+            <option value="opencode">Any OpenCode request</option><option value="any">Any client</option>
+          </select></label>
           <div class="row">
             <button class="sbtn" id="captureArm">Capture next request</button>
             <button class="sbtn" id="captureRead">Read capture</button>
@@ -1002,6 +1013,7 @@ a.cite{display:inline-grid;place-items:center;min-width:17px;height:17px;padding
             <button class="sbtn" id="exportDiagnostics">Export metadata</button>
           </div>
           <div id="captureStatus" class="sub" role="status"></div>
+          <div id="captureBreakdown" class="kv"></div>
           <pre class="settings-output" id="captureOutput" hidden></pre>
           <h3>Compare direct API tests</h3>
           <div class="grid2" id="baselineCompare">
@@ -2937,19 +2949,23 @@ for(const [id,action] of [['captureArm','arm'],['captureRead','read'],['captureC
   $('#'+id).onclick=async()=>{
     const output=$('#captureOutput');
     try{
-      const r=await fetch('/v1/requests/capture'+(action==='read'?'':'/'+action),
+      const r=await fetch('/v1/requests/capture'+(action==='read'?'':'/'+action)+
+        (action==='arm'?'?scope='+encodeURIComponent($('#captureScope').value):''),
         {method:action==='read'?'GET':'POST',headers:{...H(),'X-Colibri-UI':'1'},signal:AbortSignal.timeout(5000)});
       if(!r.ok)throw new Error('Capture unavailable (HTTP '+r.status+').');
       const data=await r.json();
+      $('#captureBreakdown').innerHTML=Object.entries(data.capture?.section_bytes||{}).map(([label,bytes])=>
+        '<div><b>'+esc(nf(bytes))+' B</b><span>'+esc(label)+'</span></div>').join('');
       clearTimeout(captureDisplayTimer);
       output.hidden=!data.capture?.payload;
       output.textContent=data.capture?.payload?JSON.stringify(data.capture.payload,null,2):'';
       if(data.capture?.payload)captureDisplayTimer=setTimeout(()=>{
-        output.hidden=true;output.textContent='';setT('#captureStatus','Capture display cleared.');
+        output.hidden=true;output.textContent='';$('#captureBreakdown').textContent='';setT('#captureStatus','Capture display cleared.');
       },60000);
-      setT('#captureStatus',data.armed?'Waiting for the next text request.':data.capture?.oversize?
-        'The request exceeded the capture size limit.':data.capture?'Captured '+data.capture.id:'No capture retained.');
-    }catch(e){output.hidden=true;output.textContent='';setT('#captureStatus',e.message)}
+      setT('#captureStatus',data.armed?'Waiting for a matching request.':data.capture?.oversize?
+        'Request too large to display. Breakdown shows JSON bytes, not tokens.':data.capture?
+        'Captured '+data.capture.id+' · Breakdown shows JSON bytes, not tokens.':'No capture retained.');
+    }catch(e){output.hidden=true;output.textContent='';$('#captureBreakdown').textContent='';setT('#captureStatus',e.message)}
   };
 }
 $('#exportDiagnostics').onclick=()=>{
@@ -2962,16 +2978,38 @@ $('#exportDiagnostics').onclick=()=>{
     scheduler:h.scheduler,active:(h.requests||[]).map(summary),recent:(h.recent_requests||[]).map(summary)});
 };
 function agentProjectSettings(){
-  return {folder:$('#agentDir').value.trim(),model:$('#agentModelId').value.trim(),
+  const settings={folder:$('#agentDir').value.trim(),model:$('#agentModelId').value.trim(),
     lean:$('#agentLean').checked,compaction:$('#agentCompaction').checked};
+  const agent=$('#agentEditId').value.trim();
+  if(agent)Object.assign(settings,{agent,system:$('#agentEditSystem').value,
+    permissions:JSON.parse($('#agentEditPermissions').value)});
+  return settings;
 }
 async function editAgentProject(action,body){
   const response=await fetch('/runtime/opencode/'+action,{method:'POST',headers:AH,body:JSON.stringify(body),
-    signal:AbortSignal.timeout(action==='test'?65000:5000)});
+    signal:AbortSignal.timeout(action==='test'?(body.agent?125000:65000):5000)});
   const data=await response.json();
   if(!response.ok)throw new Error(data.error||'HTTP '+response.status);
   return data;
 }
+let projectAgentEntries={};
+function showProjectAgent(){
+  const entry=projectAgentEntries[$('#agentEditId').value.trim()];
+  $('#agentEditSystem').value=entry?.system||'';
+  $('#agentEditPermissions').value=JSON.stringify(entry?.permissions||[],null,2);
+}
+$('#agentEditId').onchange=showProjectAgent;
+$('#agentInspect').onclick=async ()=>{
+  try{
+    const result=await editAgentProject('inspect',{folder:$('#agentDir').value.trim()});
+    projectAgentEntries=result.agents||{};
+    const ids=Object.keys(projectAgentEntries);
+    $('#agentEditOptions').replaceChildren(...ids.map(id=>new Option(id,id)));
+    if(!$('#agentEditId').value)$('#agentEditId').value=ids.includes('local-edit')?'local-edit':ids[0]||'';
+    showProjectAgent();
+    setT('#agentConfigSource',result.path+' · Project file');
+  }catch(e){setT('#agentConfigSource',e.message)}
+};
 $('#agentConfig').onclick=async ()=>{
   const id=$('#agentModelId').value.trim(),api=runtimeSnapshot.api;
   const preview=$('#agentConfigPreview');preview.hidden=false;
@@ -2982,11 +3020,12 @@ $('#agentConfig').onclick=async ()=>{
   const config={model:'colibri/'+id,provider:{colibri:{npm:'@ai-sdk/openai-compatible',name:'Colibri',options:{baseURL:api},models:{[id]:{name:id}}}}};
   if($('#agentLean').checked)config.mcp={solidcraft:{enabled:false}};
   config.compaction={auto:$('#agentCompaction').checked};
-  agentPreviewConfig=config;$('#agentDownload').disabled=false;
-  preview.textContent=JSON.stringify(config,null,2);
-  const settings=agentProjectSettings();
-  if(!settings.folder){setT('#agentProjectEditStatus','Enter a working folder to preview a file change.');return}
   try{
+    const settings=agentProjectSettings();
+    if(settings.agent)config.agents={[settings.agent]:{mode:'primary',system:settings.system,permissions:settings.permissions}};
+    agentPreviewConfig=config;$('#agentDownload').disabled=false;
+    preview.textContent=JSON.stringify(config,null,2);
+    if(!settings.folder){setT('#agentProjectEditStatus','Enter a working folder to preview a file change.');return}
     agentProjectPreview=await editAgentProject('preview',settings);
     diff.hidden=false;diff.textContent=agentProjectPreview.diff||'Settings already match.';
     $('#agentApply').disabled=!agentProjectPreview.diff;
@@ -3015,10 +3054,11 @@ $('#agentOpenCodeTest').onclick=async ()=>{
   const button=$('#agentOpenCodeTest');
   button.disabled=true;
   setT('#openCodeBaseline','Waiting for OpenCode to return the test reply…');
-  setT('#agentProjectEditStatus','OpenCode probe running · up to 60 seconds.');
+  const agent=$('#agentEditId').value.trim();
+  setT('#agentProjectEditStatus',agent?'Disposable edit test running · up to 120 seconds.':'OpenCode reply probe running · up to 60 seconds.');
   try{
-    const result=await editAgentProject('test',agentProjectSettings());
-    const outcome=result.ok?'OpenCode returned the expected reply':result.outcome==='timeout'?
+    const result=await editAgentProject('test',{folder:$('#agentDir').value.trim(),model:$('#agentModelId').value.trim(),agent});
+    const outcome=result.ok?(result.edited?'OpenCode edited the disposable file':'OpenCode returned the expected reply'):result.outcome==='timeout'?
       'No reply before the test deadline':'OpenCode probe ended: '+result.outcome;
     const summary=outcome+' · '+result.elapsed_s+'s total';
     setT('#openCodeBaseline',summary);setT('#agentProjectEditStatus',summary);
