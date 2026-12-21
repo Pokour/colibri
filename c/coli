@@ -4073,25 +4073,34 @@ def cmd_ui(a):
     if server is None:
         sys.exit(f"{C.yel}the chat UI is not in this tree{C.r} (ui/server.py next to coli, one level up, or in libexec)")
     console_quickedit_off()
+    import urllib.request, webbrowser
+    from setup_flow import port_free
     shown = "127.0.0.1" if a.host in ("0.0.0.0", "") else a.host
     url = f"http://{shown}:{a.port}/"
-    print(f"  {C.dim}the chat UI on {url}, the gateway at {a.backend} "
-          f"(start it with  coli serve --model DIR  if it is not running){C.r}")
-    if not a.no_browser:
-        import threading, urllib.request, webbrowser
-        def opener():
-            for _ in range(150):
-                time.sleep(0.2)
-                try:
-                    urllib.request.urlopen(url, timeout=2); break
-                except OSError:
-                    continue
-            webbrowser.open(url)
-        threading.Thread(target=opener, daemon=True).start()
+    if not port_free(a.host, a.port):
+        if not (a.models_backend or a.models_dir or a.searx):
+            try:
+                with urllib.request.urlopen(url + "runtime", timeout=1) as response:
+                    current = json.loads(response.read(8192))
+                if (isinstance(current, dict) and type(current.get("managed")) is bool
+                        and current.get("api") == a.backend.rstrip("/") + "/v1"):
+                    print(f"  Colibri UI is already running at {url}")
+                    if not a.no_browser:
+                        webbrowser.open(url)
+                    return
+            except (OSError, ValueError):
+                pass
+        sys.exit(f"Colibri UI cannot use port {a.port}: it is already in use. "
+                 "Choose another UI port with coli ui --port PORT.")
+    print(f"  {C.dim}the chat UI on {url}, the gateway at {a.backend}{C.r}")
     cmd = [sys.executable, server, "--host", a.host, "--port", str(a.port), "--backend", a.backend]
+    if not a.no_browser: cmd += ["--open-browser"]
     if a.models_backend: cmd += ["--models-backend", a.models_backend]
     for d in a.models_dir or []: cmd += ["--models-dir", d]
     if a.searx: cmd += ["--searx", a.searx]
+    if os.name == "posix":
+        # The terminal's foreground process becomes the UI and receives its hangup.
+        os.execv(sys.executable, cmd)
     try:
         sys.exit(subprocess.call(cmd))
     except KeyboardInterrupt:

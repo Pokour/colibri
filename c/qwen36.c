@@ -11441,6 +11441,8 @@ static int q36_serve_start(Model *m, ServeReq *q, int **ids_out, int *np_out, fl
 #ifdef QWEN36_METAL_GRAPH
     if (m->graph && !kv_prefix_off()) snap_armed = snap_cut > reuse && qg_snapshot_arm(m, snap_cut);
 #endif
+    printf("PREFILL %s %d %d\n", q->id, reuse, np - reuse);
+    fflush(stdout);
     /* Per-REQUEST state, not per-process: without this the server keeps the
      * first request's prefill flag and expert-collection set forever, so
      * COLIBRI_RESIDENT=1 collects on request #1 and never again, and the

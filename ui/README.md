@@ -31,6 +31,21 @@ passes on). That gives anyone who can reach the port those routes, with no key.
 
 ## What it does
 
+- **Runtime controls**: on Linux and macOS, run `coli ui --no-browser` and open Settings,
+  Runtime. Select an installed model before clicking Start. The standalone loopback UI can restart
+  or stop the gateway it started. The page stays up after Stop. Gateway logs are in
+  `logs/runtime.log` under the setup directory. An existing gateway remains independently
+  managed. Runtime also shows scheduler counts and active prompt telemetry.
+  Closing the terminal that started the standalone UI stops it and its owned gateway.
+  Opening an existing UI from another terminal does not transfer ownership.
+- **OpenCode baseline**: Settings, Agents shows the executable found on the UI process PATH,
+  previews project provider settings, and can run a bounded direct API test or a separate
+  OpenCode reply probe. Project patches can be previewed, applied, and restored while the UI
+  process retains its undo record. OpenCode profile changes apply in new sessions.
+- **Agent Processes**: select a finished request as a baseline and compare it with another
+  request. The qwen36 engine reports reused and new prompt tokens after an engine rebuild.
+  Requests still show timing and outcomes when an engine does not report prefix metrics.
+
 - **Chat**: streaming, the reasoning in its own block (open or closed while it streams, the
   choice kept), Markdown, copy, regenerate and continue, conversations kept in the browser.
   A turn stopped while it was still reasoning continues inside its open block (Qwen3.6 and

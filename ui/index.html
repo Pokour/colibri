@@ -305,6 +305,40 @@ code.inl{font-family:var(--mono);font-size:.86em;padding:2px 6px;border-radius:6
 .progress>i{display:block;height:100%;border-radius:inherit;background:var(--accent);transition:width .6s var(--ease)}
 .progress[data-tone="info"]>i{background:var(--info)}.progress[data-tone="plum"]>i{background:var(--plum)}.progress[data-tone="sun"]>i{background:#f5a524}
 .demo-note{font-size:12px;color:var(--ink-muted);margin:0}
+/* Agent Processes */
+.agent-overview{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.agent-overview>div{padding:12px 15px;border:1px solid var(--line);border-radius:12px}
+.agent-overview small{display:block;color:var(--ink-muted);font-weight:700}
+.agent-overview strong{font-size:24px;font-variant-numeric:tabular-nums}
+.agent-workspace{display:grid;grid-template-columns:minmax(230px,.85fr) minmax(0,1.3fr);gap:16px;align-items:start}
+#agentRequestList{display:grid;gap:8px;max-height:540px;overflow:auto}
+.agent-request{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;padding:8px;border:1px solid var(--line);border-radius:12px}
+.agent-request[data-selected="true"]{border-color:var(--accent);background:var(--accent-tint)}
+.agent-request__pick{text-align:left;width:100%;display:grid;gap:5px;justify-items:start;min-width:0}
+.agent-request__pick small{color:var(--ink-muted);overflow-wrap:anywhere}
+#agentRequestDetail{min-width:0}
+#agentRequestDetail dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#agentRequestDetail dl>div{padding:8px;border:1px solid var(--line);border-radius:8px}
+#agentRequestDetail dd{margin:3px 0 0;overflow-wrap:anywhere;color:var(--ink);font-variant-numeric:tabular-nums}
+.agent-timeline{list-style:none;padding:0;margin:0;display:grid;gap:7px}
+.agent-timeline li{display:flex;gap:10px;align-items:center}
+.agent-timeline li time{margin-left:auto;font-variant-numeric:tabular-nums}
+.agent-timeline li::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--accent)}
+.engine-cards{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:16px;align-items:start}
+.engine-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}
+.engine-metrics>div{border:1px solid var(--line);border-radius:10px;padding:10px;min-width:0}
+.engine-metrics small{display:block;color:var(--ink-muted)}
+.engine-metrics strong{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.engine-cache progress{width:100%;height:8px;accent-color:var(--accent)}
+.engine-phases{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 0;padding:0;list-style:none}
+.engine-phases [aria-current="step"]{border-color:var(--accent)}
+.engine-queue{margin:0;padding-left:20px}
+.engine-warning{border-left:3px solid var(--plum);padding-left:10px}
+.engine-speed{display:block;width:100%;height:50px}
+#agentLiveActions[hidden]{display:none}
+@media(max-width:760px){.engine-cards{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:760px){.agent-workspace{grid-template-columns:1fr}.agent-overview{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
 /* monitor */
 .state__head{display:flex;align-items:center;flex-wrap:wrap;gap:12px 18px}
 .state__badges{display:flex;flex-wrap:wrap;gap:7px}
@@ -389,10 +423,28 @@ code.inl{font-family:var(--mono);font-size:.86em;padding:2px 6px;border-radius:6
 .range{width:100%;accent-color:var(--accent)}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
 .settings-layout{display:grid;grid-template-columns:200px minmax(0,1fr);gap:24px;align-items:start}
-.settings-nav{position:sticky;top:0;display:flex;flex-direction:column;gap:2px}
+.settings-nav{display:flex;flex-direction:column;gap:3px}
+.settings-nav small{padding:10px 12px 3px;color:var(--ink-muted);font-weight:700}
 .settings-nav a{display:block;padding:9px 12px;border-radius:10px;color:var(--ink-soft);text-decoration:none;font-size:14px;font-weight:500}
 .settings-nav a:hover{background:var(--surface-2)}
-.settings-nav a[aria-current]{background:var(--surface-2);color:var(--ink)}
+.settings-nav a[aria-current]{background:var(--accent-tint);color:var(--accent-text)}
+.settings-summary{padding:16px 18px;gap:14px}
+.settings-summary .row{flex-wrap:wrap}
+.settings-panel[hidden]{display:none}
+.settings-panel{min-width:0}
+.settings-group{display:grid;gap:12px;border-top:1px solid var(--line);padding-top:16px;margin-top:4px}
+.settings-group h3,.settings-group p{margin:0}
+.settings-model-list{display:grid;gap:8px}
+.settings-model-row{display:flex;align-items:center;justify-content:space-between;gap:12px;border:1px solid var(--line);border-radius:12px;padding:12px;flex-wrap:wrap}
+.settings-model-row .sub{margin:4px 0 0}
+.settings-actions{flex-wrap:wrap}
+.settings-next{margin:0}
+.chat-runtime-hint{margin:14px auto 0;text-align:center}
+.chat-runtime-hint[hidden]{display:none}
+.chat-runtime-hint p{margin:0 0 8px}
+.settings-mobile{display:none}
+.settings-output{max-height:320px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:1100px){.settings-nav{display:none}.settings-mobile{display:block}.settings-layout{grid-template-columns:minmax(0,1fr)}}
 .kv{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
 .kv div{padding:12px;border:1px solid var(--line-soft);border-radius:12px;background:var(--surface-2)}
 .kv b{display:block;font-size:22px;font-weight:900}.kv span{font-size:12px;color:var(--ink-muted)}
@@ -591,6 +643,7 @@ a.cite{display:inline-grid;place-items:center;min-width:17px;height:17px;padding
   <symbol id="i-moon" viewBox="0 0 24 24"><path d="M19.5 14.5A7.5 7.5 0 1 1 9.5 4.5a6 6 0 0 0 10 10z"/></symbol>
   <symbol id="i-chatb" viewBox="0 0 24 24"><path d="M5 18.5V6.5A2.5 2.5 0 0 1 7.5 4h9A2.5 2.5 0 0 1 19 6.5v7a2.5 2.5 0 0 1-2.5 2.5H8.5z"/></symbol>
   <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6.5h11M9 12h11M9 17.5h11"/><path d="m3.5 6.5 1.2 1.2 2-2.2M3.5 12l1.2 1.2 2-2.2M3.5 17.5l1.2 1.2 2-2.2"/></symbol>
+  <symbol id="i-agent-processes" viewBox="0 0 24 24"><path d="M6 7v3a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7M12 12v5"/><circle cx="6" cy="5" r="2"/><circle cx="18" cy="5" r="2"/><circle cx="12" cy="19" r="2"/></symbol>
   <symbol id="i-gridm" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></symbol>
   <symbol id="i-gear" viewBox="0 0 24 24"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></symbol>
   <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
@@ -623,6 +676,7 @@ a.cite{display:inline-grid;place-items:center;min-width:17px;height:17px;padding
     <button class="railbtn" data-view="chat" data-tip="Chat"><svg class="ic"><use href="#i-chatb"/></svg></button>
     <button class="railbtn" data-view="sysone" data-tip="System One"><svg class="ic"><use href="#i-list"/></svg></button>
     <button class="railbtn" data-view="monitor" data-tip="Monitor"><svg class="ic"><use href="#i-pulse"/></svg></button>
+    <button class="railbtn" data-view="agent-processes" data-tip="Agent Processes" aria-label="Agent Processes"><svg class="ic" aria-hidden="true"><use href="#i-agent-processes"/></svg></button>
     <button class="railbtn" data-view="map" data-tip="Mappa esperti"><svg class="ic"><use href="#i-gridm"/></svg></button>
     <button class="railbtn" data-view="models" data-tip="Modelli"><svg class="ic"><use href="#i-cube"/></svg></button>
     <span class="rail__spacer"></span>
@@ -661,6 +715,10 @@ a.cite{display:inline-grid;place-items:center;min-width:17px;height:17px;padding
         <div class="picker">
           <button class="picker__btn" id="pickerBtn"><svg class="ic"><use href="#i-chip"/></svg><span id="pickerText">Scegli modello</span><svg class="ic ic--sm"><use href="#i-chev"/></svg></button>
           <div class="menu" id="menu"></div>
+        </div>
+        <div class="chat-runtime-hint" id="chatRuntimeHint" hidden>
+          <p class="sub">A model must be running before you can chat.</p>
+          <a class="sbtn" href="#st-runtime">Choose and start a model</a>
         </div>
       </div>
       <div class="thread" id="thread"></div>
@@ -780,38 +838,183 @@ a.cite{display:inline-grid;place-items:center;min-width:17px;height:17px;padding
       <div class="sectlabel">Catalogo colibri</div><div class="card mlist" id="mlistMore"></div>
     </div></div></section>
 
-    <!-- =================== SETTINGS -->
-    <section class="view" id="view-settings"><div class="page__body"><div class="wrap"><div class="settings-layout">
-      <nav class="settings-nav"><a href="#st-gen">Generale</a><a href="#st-agents">Agenti</a><a href="#st-model">Modello</a><a href="#st-conn">Connessione</a><a href="#st-sys">Sistema</a></nav>
-      <div style="display:flex;flex-direction:column;gap:16px">
-        <div class="card form" id="st-gen"><h2 class="h2">Generale</h2>
-          <div class="grid2"><div class="field"><span>Lingua</span><select class="select" id="setLang" data-noi18n></select></div>
-          <div class="field"><span>Aspetto</span><div class="seg" id="segTheme"><button data-t="dark">Scuro</button><button data-t="light">Chiaro</button></div></div></div>
-          <div class="row"><span style="font-size:13px;font-weight:700;color:var(--ink-soft)">Mostra Colibrì sopra la barra dei messaggi</span><span class="spacer"></span><button class="toggle" id="mascotToggle2" role="switch" aria-checked="true"></button></div>
+    <!-- =================== AGENT PROCESSES -->
+    <section class="view" id="view-agent-processes"><div class="page__body"><div class="wrap">
+      <div class="card form">
+        <h2 class="h2">Agent Processes</h2>
+        <div class="row">
+          <span id="agentProcessStatus" class="sub" role="status">Checking gateway…</span>
+          <span id="agentFeedStatus" class="badge" role="status">Connecting</span>
+          <span class="spacer"></span>
+          <a class="sbtn" href="#st-agents">Agent settings</a>
+          <a class="sbtn" href="#st-runtime">Runtime</a>
         </div>
-        <div class="card form" id="st-agents"><h2 class="h2">Agenti</h2>
-          <p class="sub" style="margin:0">Un clic apre l'agente in una nuova finestra, già collegato a colibri con il modello della chat. Quelli spenti non sono installati su questa macchina.</p>
+        <div class="agent-overview" aria-label="Gateway request counters">
+          <div><small>Active</small><strong id="agentActiveCount">—</strong></div>
+          <div><small>Queued</small><strong id="agentQueuedCount">—</strong></div>
+          <div><small>Completed</small><strong id="agentCompletedCount">—</strong></div>
+          <div><small>Cancelled</small><strong id="agentCancelledCount">—</strong></div>
+        </div>
+        <div id="agentRequestAction" class="sub" role="status"></div>
+      </div>
+      <div class="engine-cards">
+        <div class="card form">
+          <div class="row"><h2 class="h2">Live engine activity</h2><span class="spacer"></span><span id="agentLastUpdated" class="sub"></span></div>
+          <div id="agentProcessLive">Waiting for gateway data.</div>
+          <div class="row" id="agentLiveActions" hidden>
+            <button class="sbtn" id="agentLiveInspect">Inspect</button>
+            <button class="sbtn" id="agentLiveCancel">Cancel request</button>
+          </div>
+          <div id="agentEngineQueue" hidden></div>
+        </div>
+        <div class="card form">
+          <h2 class="h2">Latest completed request</h2>
+          <div id="agentLatestCompleted" class="sub">No completed request yet.</div>
+        </div>
+      </div>
+      <div class="card form">
+        <div class="row"><h2 class="h2">Requests</h2><span class="spacer"></span>
+          <label>Show <select class="select" id="agentRequestFilter">
+            <option value="all">All requests</option><option value="active">Active and queued</option>
+            <option value="recent">Recent</option><option value="failed">Failed or cancelled</option>
+          </select></label>
+        </div>
+        <div class="agent-workspace">
+          <div id="agentRequestList"></div>
+          <div class="card form" id="agentRequestDetail">
+            <h3 class="h2">Request details</h3>
+            <div id="agentRequestDetailBody" class="sub">Select a request to inspect its timeline.</div>
+            <div class="row"><button class="sbtn" id="agentCompareBase" disabled>Use as baseline</button>
+              <button class="sbtn" id="agentCompareSelected" disabled>Compare selected</button></div>
+            <div id="agentCompareResult" class="sub" role="status"></div>
+          </div>
+        </div>
+      </div>
+      <div class="card form">
+        <h2 class="h2">Recent profiled turns</h2>
+        <div id="agentProcessHistory" class="kv"></div>
+      </div>
+    </div></div></section>
+
+    <!-- =================== SETTINGS -->
+    <section class="view" id="view-settings"><div class="page__body"><div class="wrap">
+      <div class="card form settings-summary">
+        <div class="row"><span class="badge" id="settingsGateway" role="status">Checking gateway</span>
+          <span id="settingsLiveModel" class="sub"></span><span id="settingsRequestCount" class="sub"></span></div>
+        <div class="row"><p id="settingsNext" class="sub settings-next">Checking what’s ready…</p><span class="spacer"></span>
+          <a class="sbtn" id="settingsNextLink" href="#st-runtime">Runtime</a></div>
+      </div>
+      <label class="settings-mobile">Settings section <select class="select" id="settingsSection"></select></label>
+      <div class="settings-layout">
+      <nav class="settings-nav" aria-label="Settings sections">
+        <small>Set up</small><a href="#st-runtime">Runtime</a><a href="#st-models">Models</a>
+        <a href="#st-agents">Agents</a><a href="#st-conn">Connection</a>
+        <small>Tune</small><a href="#st-model">Browser Chat</a><a href="#st-sys">Performance</a>
+        <small>Manage</small><a href="#st-diagnostics">Diagnostics</a><a href="#st-gen">Appearance</a>
+      </nav>
+      <div class="settings-panel-content">
+        <div class="card form settings-panel" id="st-runtime">
+          <h2 class="h2">Runtime</h2>
+          <div id="runtimeState" role="status">Checking gateway…</div>
+          <div id="runtimeModels" class="sub"></div>
+          <div id="runtimeProgress" class="sub"></div>
+          <label class="field"><span>Model to load</span><select class="select" id="runtimeModel"><option value="">Select an installed model</option></select></label>
+          <div class="row settings-actions" id="runtimeActions">
+            <button class="sbtn sbtn--primary" data-runtime="start" disabled>Start selected model</button>
+            <button class="sbtn" data-runtime="stop" disabled>Stop</button>
+            <button class="sbtn" data-runtime="restart" disabled>Restart</button>
+          </div>
+          <div id="runtimeMessage" class="sub" role="status"></div>
+          <div class="row settings-actions"><a class="sbtn" href="#st-models">Browse installed models</a>
+          <a class="sbtn" href="#agent-processes">Live requests</a><button class="sbtn" id="runtimeLogButton">View startup log</button></div>
+          <pre class="settings-output" id="runtimeLog" hidden></pre>
+        </div>
+        <div class="card form settings-panel" id="st-models" hidden>
+          <div class="row"><h2 class="h2">Installed models</h2><span class="spacer"></span><a class="sbtn" href="#models">Catalog and downloads</a></div>
+          <div id="settingsInstalledModels" class="settings-model-list" role="region" aria-label="Installed models"><p class="sub">Loading installed models…</p></div>
+        </div>
+        <div class="card form settings-panel" id="st-agents" hidden><h2 class="h2">Agents</h2>
+          <p class="sub">Available launchers open a terminal connected to Colibri. OpenCode can also connect from an existing terminal.</p>
           <div class="agents" id="agentsGrid"></div>
-          <div class="grid2"><div class="field"><span>Cartella di lavoro <small>dove l'agente legge e scrive i file</small></span><input class="input" id="agentDir" placeholder="C:\Users\nome\progetto" spellcheck="false"></div>
+          <div class="grid2"><label class="field"><span>Project folder</span><input class="input" id="agentDir" placeholder="Absolute path to your project" spellcheck="false"></label>
           <div class="field"><span>Modello <small>quello scelto per la chat</small></span><input class="input" id="agentModel" disabled></div></div>
           <div class="row"><span class="status" id="agentStatus" data-ok="false"><i></i>Cerco gli agenti...</span><span class="spacer"></span><button class="sbtn" id="agentRescan">Cerca di nuovo</button></div>
+          <div class="settings-group"><h3>OpenCode connection</h3>
+          <div id="openCodePath" class="sub"></div>
+          <div id="agentConnectionChecks" class="sub" role="status"></div>
+          <label class="field"><span>Saved project profile</span><select class="select" id="agentProfile"><option value="">Select a project</option></select></label>
+          <label class="field"><span>API model ID</span><input class="input" id="agentModelId"></label>
+          </div>
+          <div class="settings-group"><h3>Project preferences</h3>
+          <label><input type="checkbox" id="agentLean" checked> Disable SolidCraft in the generated project settings</label>
+          <label><input type="checkbox" id="agentCompaction" checked> Automatic context compaction</label>
+          <div class="row"><button class="sbtn" id="agentProfileSave">Save browser profile</button><span class="sub" id="agentProfileStatus" role="status"></span></div>
+          <div class="row settings-actions"><button class="sbtn" id="agentConfig">Preview changes</button><button class="sbtn sbtn--primary" id="agentApply" disabled>Apply preview</button>
+            <button class="sbtn" id="agentDownload" disabled>Download settings</button><button class="sbtn" id="agentRestore">Restore previous settings</button></div>
+          <div id="agentProjectEditStatus" class="sub" role="status"></div>
+          <pre id="agentProjectDiff" class="settings-output" hidden></pre>
+          <pre id="agentConfigPreview" hidden style="overflow:auto"></pre>
+          </div>
+          <div class="settings-group"><h3>Test the connection</h3>
+          <div class="grid2">
+            <label class="field"><span>Direct API test prompt</span><input class="input" id="agentTestPrompt" value="Reply with exactly OK."></label>
+            <label class="field"><span>Test output token limit</span><input class="input" id="agentTestLimit" type="number" min="1" max="256" value="8"></label>
+          </div>
+          <div class="row settings-actions"><button class="sbtn sbtn--primary" id="agentOpenCodeTest">Test through OpenCode</button>
+            <button class="sbtn" id="agentTest">Test direct API</button><button class="sbtn" id="agentTestCancel" disabled>Cancel API test</button></div>
+          <div id="agentTestResults" class="sub" role="status"></div>
+          <p id="openCodeBaseline" class="sub">No OpenCode probe result yet.</p>
+          </div>
         </div>
-        <div class="card form" id="st-model"><h2 class="h2">Modello</h2>
+        <div class="card form settings-panel" id="st-model" hidden><h2 class="h2">Browser Chat</h2>
+          <p class="sub">Browser chat defaults · Apply to the next browser request.</p>
           <div class="grid2"><div class="field"><span>Modello</span><select class="select" id="setModel"></select></div>
           <div class="field"><span>Sessione KV <small>contesto isolato: la conversazione segue lo slot scelto</small></span><select class="select" id="setSlot"></select></div></div>
           <div class="grid2"><div class="field"><span>Temperatura <small id="tempOut">0,7</small></span><input type="range" class="range" min="0" max="2" step="0.1" value="0.7" id="tempIn"></div>
           <div class="field"><span>Token di output massimi <small>vuoto: nessun limite, scrive finché non finisce</small></span><input class="input" type="number" min="16" step="16" id="maxTokIn" placeholder="nessun limite"></div></div>
           <div class="field"><span>Ragionamento</span><div class="seg" id="segReason"><button>Spento</button><button>Acceso</button></div></div>
         </div>
-        <div class="card form" id="st-conn"><h2 class="h2">Connessione</h2>
+        <div class="card form settings-panel" id="st-conn" hidden><h2 class="h2">Connection</h2>
+          <div class="row"><span id="settingsApiAddress" class="sub"></span><button class="sbtn" id="copySettingsApi" disabled>Copy API URL</button></div>
           <div class="grid2"><div class="field"><span>Indirizzo del motore <small>questa pagina passa da lì</small></span><input class="input" id="baseIn"></div>
           <div class="field"><span>Chiave API <small>conservata solo in questo browser</small></span><input class="input" id="keyIn" placeholder="opzionale" type="password"></div></div>
           <div class="row"><button class="sbtn" id="probeBtn">Sonda il server</button><span class="status" id="probeStatus" data-ok="false"><i></i>Non connesso</span><span class="spacer"></span><span class="sub" style="margin:0">Trasporto compatibile OpenAI</span></div>
         </div>
-        <div class="card form" id="st-sys"><h2 class="h2">Sistema</h2>
+        <div class="card form settings-panel" id="st-sys" hidden><h2 class="h2">Performance</h2>
+          <p class="sub">Engine launch options · Apply at Start or Restart to all clients. Blank fields use the model defaults.</p>
+          <div class="grid2">
+            <label class="field"><span>Engine context tokens</span><input class="input" type="number" min="128" max="1048576" id="runtimeCtx"></label>
+            <label class="field"><span>GPU mode</span><select class="select" id="runtimeGpu"><option value="">Model default</option><option value="auto">Automatic</option><option value="none">CPU only</option></select></label>
+            <label class="field"><span>Maximum queued requests</span><input class="input" type="number" min="0" max="1024" id="runtimeQueue"></label>
+            <label class="field"><span>Queue timeout in seconds</span><input class="input" type="number" min="1" max="3600" id="runtimeQueueTimeout"></label>
+          </div>
+          <div id="runtimeEffective" class="sub"></div>
           <div class="row"><span class="status" id="schedStatus" data-ok="false"><i></i>Scheduler</span><span class="spacer"></span><span class="sub" style="margin:0" id="sysArch"></span></div>
           <div class="kv" id="sysKv"></div>
           <div id="sysTiers"></div>
+        </div>
+        <div class="card form settings-panel" id="st-diagnostics" hidden><h2 class="h2">Diagnostics</h2>
+          <p class="sub">Capture the next text request for five minutes. Messages may contain files or secrets.</p>
+          <div class="row">
+            <button class="sbtn" id="captureArm">Capture next request</button>
+            <button class="sbtn" id="captureRead">Read capture</button>
+            <button class="sbtn" id="captureClear">Clear capture</button>
+            <button class="sbtn" id="exportDiagnostics">Export metadata</button>
+          </div>
+          <div id="captureStatus" class="sub" role="status"></div>
+          <pre class="settings-output" id="captureOutput" hidden></pre>
+          <h3>Compare direct API tests</h3>
+          <div class="grid2" id="baselineCompare">
+            <div><b>Previous</b><p class="sub" id="baselinePrevious">Run a direct API test from Agents.</p></div>
+            <div><b>Latest</b><p class="sub" id="baselineLatest">No test result yet.</p></div>
+          </div>
+          <a class="sbtn" href="#agent-processes">Compare requests in Agent Processes</a>
+        </div>
+        <div class="card form settings-panel" id="st-gen" hidden><h2 class="h2">Appearance</h2>
+          <p class="sub">Browser preferences · Apply immediately.</p>
+          <div class="grid2"><div class="field"><span>Lingua</span><select class="select" id="setLang" data-noi18n></select></div>
+          <div class="field"><span>Aspetto</span><div class="seg" id="segTheme"><button data-t="dark">Scuro</button><button data-t="light">Chiaro</button></div></div></div>
+          <div class="row"><span style="font-size:13px;font-weight:700;color:var(--ink-soft)">Mostra Colibrì sopra la barra dei messaggi</span><span class="spacer"></span><button class="toggle" id="mascotToggle2" role="switch" aria-checked="true"></button></div>
         </div>
       </div>
     </div></div></div></section>
@@ -1177,8 +1380,8 @@ document.addEventListener('click',e=>{if(!e.target.closest('.picker')&&!e.target
   if(!e.target.closest('.pop'))$$('.pop').forEach(p=>p.classList.remove('open'))});
 
 /* ================================================= views, rail, popovers */
-const VIEW_TITLES={sysone:'System One',monitor:'Monitor',map:'Mappa esperti',models:'Modelli',settings:'Impostazioni'};
-/* a hash may name a section inside a page (#st-agents): that page opens, scrolled to it */
+const VIEW_TITLES={sysone:'System One',monitor:'Monitor','agent-processes':'Agent Processes',map:'Mappa esperti',models:'Modelli',settings:'Impostazioni'};
+/* A settings hash opens its own panel and stays shareable. */
 function setView(v){let sec=null;if(!document.getElementById('view-'+v)){const el=v?document.getElementById(v):null,vw=el&&el.closest('.view');
     if(vw){sec=el;v=vw.id.slice(5)}else v='chat'}
   app.dataset.view=v;
@@ -1187,22 +1390,35 @@ function setView(v){let sec=null;if(!document.getElementById('view-'+v)){const e
   $('#topTitle').textContent=v==='chat'?(cur?.title||'Nuova chat'):VIEW_TITLES[v];
   if(v!=='chat')app.dataset.preview='closed';
   if(v==='monitor')pollMonitor();if(v==='map')LM.full();if(v==='models'){loadModels();pollJobs()}
+  if(v==='agent-processes')pollAgentProcesses();
+  else stopAgentProcesses();
   if(v==='chat'){fit();setTimeout(()=>{M.x=home()},30)}
-  if(location.hash!=='#'+v)history.replaceState(null,'','#'+v);
-  if(sec)requestAnimationFrame(()=>stGo(sec,false));else if(v==='settings')requestAnimationFrame(stSpy)}
-/* Settings' side list scrolls its own page to a section and marks where the reader is; it never changes the page */
-const stBody=$('#view-settings .page__body'),stLinks=$$('.settings-nav a');let stPin=null;
-const stSec=a=>document.getElementById(a.getAttribute('href').slice(1));
-function stMark(on){stLinks.forEach(a=>{if(a===on)a.setAttribute('aria-current','true');else a.removeAttribute('aria-current')})}
-function stGo(el,smooth){stPin=stLinks.find(a=>stSec(a)===el)||null;el.scrollIntoView({behavior:smooth?'smooth':'auto',block:'start'});if(stPin)stMark(stPin)}
-function stSpy(){if(stPin)return;const top=stBody.getBoundingClientRect().top+96;let on=stLinks[0];
-  if(stBody.scrollTop+stBody.clientHeight>=stBody.scrollHeight-2)on=stLinks[stLinks.length-1];
-  else for(const a of stLinks){const el=stSec(a);if(el&&el.getBoundingClientRect().top<=top)on=a}
-  stMark(on)}
-stLinks.forEach(a=>a.onclick=e=>{e.preventDefault();const el=stSec(a);if(el)stGo(el,true)});
-stBody.addEventListener('scroll',stSpy,{passive:true});
-for(const ev of ['wheel','touchstart','keydown','pointerdown'])stBody.addEventListener(ev,()=>{stPin=null},{passive:true});
-stMark(stLinks[0]);
+  if(v==='settings'){
+    const panel=sec?.classList.contains('settings-panel')?sec:stPanel;
+    showSettingsPanel(panel);updateRuntime();
+    if(panel.id==='st-runtime'||panel.id==='st-models')loadRuntimeCatalog(true);
+  }else{
+    if(location.hash!=='#'+v)history.replaceState(null,'','#'+v);
+    if(sec)requestAnimationFrame(()=>sec.scrollIntoView({block:'start'}));
+  }
+}
+const stBody=$('#view-settings .page__body'),stLinks=$$('.settings-nav a'),stPanels=$$('.settings-panel');
+let stPanel=$('#st-runtime');
+const settingsSection=$('#settingsSection');
+for(const link of stLinks)settingsSection.add(new Option(link.textContent,link.hash));
+settingsSection.onchange=()=>{location.hash=settingsSection.value};
+function showSettingsPanel(panel){
+  stPanel=panel;
+  const hash='#'+panel.id;
+  for(const section of stPanels)section.hidden=section!==panel;
+  for(const link of stLinks){
+    if(link.hash===hash)link.setAttribute('aria-current','page');
+    else link.removeAttribute('aria-current');
+  }
+  settingsSection.value=hash;
+  if(location.hash!==hash)history.replaceState(null,'',hash);
+  stBody.scrollTop=0;
+}
 $$('.railbtn[data-view]').forEach(b=>b.onclick=()=>setView(b.dataset.view));
 addEventListener('hashchange',()=>setView(location.hash.slice(1)));
 {const lg=$('#railLogo').getContext('2d');lg.drawImage(draw(POSES.stand,2,true),0,0)}
@@ -2004,6 +2220,296 @@ function liveTurn(h){if(h.live)return h.live[0]||null;if(!OWN||!busy)return null
   const now=performance.now(),w=OWN.first?(now-OWN.first)/1000:0;
   return {state:OWN.first?'writing':'reading',elapsed_s:(now-OWN.started)/1000,read_s:((OWN.first||now)-OWN.started)/1000,prompt_tokens:null,tokens:OWN.tokens,forwards:0,tok_s:w>.5&&OWN.tokens>1?(OWN.tokens-1)/w:0,tok_s_now:w>.5&&OWN.tokens>1?(OWN.tokens-1)/w:0}}
 const setT=(sel,t)=>{const e=$(sel);if(e.textContent!==t)e.textContent=t};
+
+let agentProcessTimer, agentProcessPending=false, agentCancellingId, selectedAgentRequest;
+let agentProcessSnapshot;
+let agentSelectedRow, agentComparisonBase;
+let agentFeedController, agentLegacyGateway=false;
+let agentLiveRequestId, agentLastFrame, engineSamples=[], engineSampleKey, engineSampleTime;
+function processMetric(value, suffix=''){
+  return Number.isFinite(value)?(suffix?fmt(value)+suffix:nf(value)):'—';
+}
+function renderEngineActivity(health,active,recent,stages,requestStage){
+  const live=health.live||[];
+  const executing=active.filter(row=>['processing','generating','cancelling'].includes(row.stage));
+  const row=executing.find(item=>item.id===selectedAgentRequest)||
+    executing.find(item=>live.some(turn=>turn.activity_id===item.id))||executing[0];
+  const turn=row?live.find(item=>item.activity_id===row.id):live[0];
+  agentLiveRequestId=row?.id;
+  $('#agentLiveActions').hidden=!agentLiveRequestId;
+  $('#agentLiveCancel').disabled=!agentLiveRequestId||row.stage==='cancelling'||agentCancellingId===row?.id;
+  const queued=active.filter(item=>item.stage==='queued');
+  const waiting=health.scheduler?.queued||0;
+  $('#agentEngineQueue').hidden=!queued.length&&!waiting;
+  $('#agentEngineQueue').innerHTML='<h3>Queued · '+esc(queued.length||waiting)+'</h3>'+
+    (queued.length?'<ul class="engine-queue">'+queued.slice(0,6).map(item=>
+      '<li>'+esc(item.client)+' · '+esc(item.model)+' · '+processMetric(item.elapsed_s,'s')+' waiting</li>'
+    ).join('')+'</ul>':'<p class="sub">Waiting for an execution slot.</p>');
+  const card=$('#agentProcessLive');
+  if(!row&&!turn){
+    engineSampleKey=null;engineSamples=[];
+    card.textContent=health.status==='engine_unavailable'?'Engine unavailable.':
+      health.scheduler?.active?'Waiting for the engine to report progress.':'Idle · waiting for a request.';
+  }else{
+    const stage=row?requestStage(row):turn.state==='writing'?'generating':turn.state==='reading'?'reading':'processing';
+    const generating=stage==='generating';
+    const input=turn?.prompt_tokens??row?.prompt_tokens;
+    const reused=turn?.reused_prompt_tokens??row?.reused_prompt_tokens;
+    const fresh=turn?.fresh_prompt_tokens??row?.fresh_prompt_tokens;
+    const output=turn?.tokens??row?.completion_tokens;
+    const cacheKnown=Number.isFinite(input)&&input>0&&Number.isFinite(reused)&&reused>=0&&reused<=input;
+    const metrics=[['Input tokens',input,''],['Reused prefix',reused,''],['Fresh tokens',fresh,''],
+      ['Prompt read',turn?.read_s??row?.read_s,'s'],['Output tokens',output,''],
+      generating?['Current rate',turn?.tok_s_now??row?.tok_s_now,' tok/s']:['Queue wait',row?.queue_s,'s']];
+    const phases=[['receiving','Received'],['queued','Queued'],['reading','Reading prompt'],['generating','Generating'],['completed','Finished']];
+    const step=stage==='processing'?'reading':stage;
+    const sampleKey=row?.id||turn?.activity_id||'legacy';
+    if(sampleKey!==engineSampleKey){engineSamples=[];engineSampleTime=null;engineSampleKey=sampleKey}
+    if(generating&&Number.isFinite(turn?.tok_s_now)&&turn.elapsed_s!==engineSampleTime){
+      engineSamples.push(turn.tok_s_now);if(engineSamples.length>30)engineSamples.shift();
+      engineSampleTime=turn.elapsed_s;
+    }
+    const title=esc(row?.client||'Unknown client')+(row?.model?' · '+esc(row.model):'');
+    card.innerHTML='<div class="row"><b>'+title+'</b><span class="badge badge--info">'+esc(stages[stage]||stage)+'</span></div>'+
+      '<p class="sub">'+processMetric(row?.elapsed_s??turn?.elapsed_s,'s')+' elapsed'+
+      (executing.length>1?' · '+nf(executing.length-1)+' other active':'')+'</p>'+
+      '<div class="engine-metrics">'+metrics.map(([label,value,unit])=>'<div><small>'+label+'</small><strong>'+
+        processMetric(value,unit)+'</strong></div>').join('')+'</div>'+
+      (cacheKnown?'<label class="engine-cache"><small>'+nf(reused)+' of '+nf(input)+' input tokens reused</small>'+
+        '<progress max="'+input+'" value="'+reused+'" aria-label="Share of input tokens reused"></progress></label>':'')+
+      (generating?'<p class="sub">First text: '+processMetric(row?.first_output_s,'s')+' · Average generation: '+
+        processMetric(turn?.tok_s,' tok/s')+'</p>':'')+
+      (generating&&engineSamples.length>1?'<svg class="engine-speed" viewBox="0 0 104 48" preserveAspectRatio="none" role="img" aria-label="Recent generation speed">'+
+        sparkPath(engineSamples,'var(--accent)')+'</svg>':'')+
+      '<ol class="engine-phases" aria-label="Request stages">'+phases.map(([key,label])=>
+        '<li class="badge badge--plain"'+(key===step?' aria-current="step"':'')+'>'+label+'</li>').join('')+'</ol>';
+  }
+  const last=recent.find(item=>item.stage==='completed');
+  $('#agentLatestCompleted').innerHTML=last?'<p><b>'+esc(last.client)+' · '+esc(last.model)+'</b></p>'+
+    '<p>First text '+processMetric(last.first_output_s,'s')+' · Total '+processMetric(last.elapsed_s,'s')+
+    ' · Reused '+processMetric(last.reused_prompt_tokens)+' tokens</p><p>Finish: '+esc(last.finish_reason||'—')+
+    ' · Parsed tool calls: '+processMetric(last.tool_calls)+'</p>'+
+    (last.tool_output_unparsed?'<p class="engine-warning">The model returned possible tool-call syntax as text. No tool call was parsed.</p>':''):
+    'No completed request yet.';
+}
+function renderAgentProcesses(health,profile){
+  agentProcessSnapshot=[health,profile];
+  const scheduler=health.scheduler||{};
+  for(const [id,key] of [['Active','active'],['Queued','queued'],['Completed','completed'],['Cancelled','cancelled']]){
+    setT('#agent'+id+'Count',Number.isFinite(scheduler[key])?nf(scheduler[key]):'—');
+  }
+  setT('#agentProcessStatus',health.status==='engine_unavailable'?'Engine unavailable · gateway connected':
+    scheduler.active==null?'Scheduler data unavailable':
+    scheduler.active+' active · '+(scheduler.queued??'—')+' queued');
+  const stages={receiving:'Receiving',preparing:'Preparing',queued:'Queued',processing:'Processing prompt',
+    generating:'Generating',cancelling:'Cancellation requested',completed:'Completed',failed:'Failed',
+    cancelled:'Cancelled',disconnected:'Disconnected',intake_timeout:'Intake timeout'};
+  const requestStage=row=>row.stage==='processing'&&row.engine_stage==='writing'?'generating':
+    row.stage==='processing'&&row.engine_stage==='reading'?'reading':row.stage;
+  stages.reading='Reading prompt';
+  const active=health.requests||[];
+  const recent=(health.recent_requests||[]).slice().reverse();
+  const entries=[...active.map(row=>({row,live:true})),...recent.map(row=>({row,live:false}))];
+  const filter=$('#agentRequestFilter').value;
+  const visible=entries.filter(({row,live})=>filter==='all'||(filter==='active'&&live)||
+    (filter==='recent'&&!live)||(filter==='failed'&&!live&&row.stage!=='completed')).slice(0,20);
+  const selected=entries.find(({row})=>row.id===selectedAgentRequest)?.row||visible[0]?.row;
+  agentSelectedRow=selected;
+  const finished=!!selected&&recent.some(row=>row.id===selected.id);
+  $('#agentCompareBase').disabled=!finished;
+  $('#agentCompareSelected').disabled=!finished||!agentComparisonBase||agentComparisonBase.id===selected?.id;
+  const detail=$('#agentRequestDetailBody');
+  if(selected){
+    const label=stage=>esc(stages[stage]||stage);
+    const facts=[
+      ['Model',selected.model],['Endpoint',selected.endpoint],['Elapsed',processMetric(selected.elapsed_s,'s')],
+      ['Queue wait',processMetric(selected.queue_s,'s')],['Time to first streamed text',processMetric(selected.first_output_s,'s')],
+      ['Input tokens',processMetric(selected.prompt_tokens)],['Output tokens',processMetric(selected.completion_tokens)],
+      ['Reused prefix',processMetric(selected.reused_prompt_tokens)],['New prompt tokens',processMetric(selected.fresh_prompt_tokens)],
+      ['Prompt read',processMetric(selected.prompt_read_s??selected.read_s,'s')],['Live generation rate',processMetric(selected.tok_s_now,' tok/s')],
+      ['Effective output limit',processMetric(selected.max_output_tokens)],['HTTP status',selected.http_status],
+      ['Finish reason',selected.finish_reason],['Error code',selected.error_code],
+      ['Tool calls',processMetric(selected.tool_calls)],
+    ];
+    detail.innerHTML='<p><b>'+esc(selected.client)+' · '+label(requestStage(selected))+'</b></p>'+
+      '<p><code style="overflow-wrap:anywhere">'+esc(selected.id)+'</code></p>'+
+      '<dl>'+facts.map(([key,value])=>'<div><dt>'+key+'</dt><dd>'+esc(value??'—')+'</dd></div>').join('')+'</dl>'+
+      (selected.tool_output_unparsed?'<p>Possible tool-call syntax was returned as text. No tool call could be parsed.</p>':'')+
+      '<h4>Timeline</h4>'+((selected.timeline||[]).length?
+        '<ol class="agent-timeline">'+selected.timeline.map(event=>'<li><span>'+label(event.stage)+'</span><time>+'+processMetric(event.at_s,'s')+'</time></li>').join('')+'</ol>':
+        '<p>No timestamps reported by this gateway.</p>');
+  }else detail.textContent='Select a request to inspect its timeline.';
+  if(agentCancellingId){
+    const finished=(health.recent_requests||[]).find(row=>row.id===agentCancellingId);
+    if(finished){
+      setT('#agentRequestAction',finished.stage==='cancelled'?'Request cancelled.':'Request ended: '+(stages[finished.stage]||finished.stage)+'.');
+      agentCancellingId=null;
+    }
+  }
+  const list=$('#agentRequestList');
+  const listHTML=visible.map(({row,live})=>{
+    const canCancel=live&&row.stage!=='cancelling';
+    const stage=requestStage(row);
+    const tone=stage==='completed'?'accent':stage==='generating'||stage==='reading'?'info':
+      ['failed','cancelled','disconnected','intake_timeout'].includes(row.stage)?'plum':'plain';
+    return '<div class="agent-request" data-selected="'+(row===selected)+'"><button class="sbtn agent-request__pick" data-agent-request="'+esc(row.id)+
+      '" aria-pressed="'+(row===selected)+'"><b>'+esc(row.client)+'</b><span class="badge badge--'+tone+'">'+
+      esc(stages[stage]||stage)+'</span><small>'+esc(row.model)+' · '+
+      (Number.isFinite(row.elapsed_s)?Math.floor(row.elapsed_s)+'s':'—')+'</small></button>'+
+      (canCancel?'<button class="sbtn" data-cancel-request="'+esc(row.id)+'">Cancel</button>':'')+'</div>';
+  }).join('')||(health.requests?'No requests match this filter.':'Request tracking requires the updated gateway.');
+  if(list.dataset.rendered!==listHTML){
+    const focus=document.activeElement?.dataset;
+    const picked=focus?.agentRequest, cancel=focus?.cancelRequest;
+    list.innerHTML=listHTML;
+    list.dataset.rendered=listHTML;
+    if(picked||cancel)[...list.querySelectorAll('button')].find(button=>
+      (picked&&button.dataset.agentRequest===picked)||(cancel&&button.dataset.cancelRequest===cancel)
+    )?.focus({preventScroll:true});
+  }
+  renderEngineActivity(health,active,recent,stages,requestStage);
+  $('#agentProcessHistory').innerHTML=(profile.turns||[]).slice(-10).reverse().map(turn=>
+    '<div><b>Profiled turn</b><p class="sub">'+processMetric(turn.prompt_tokens)+' input · '+
+    processMetric(turn.completion_tokens)+' output · '+processMetric(turn.wall_s,'s')+' engine time</p></div>'
+  ).join('')||(profile.unavailable?'Profiling data unavailable.':'No recent profiling data.');
+}
+$('#agentCompareBase').onclick=()=>{
+  if(!agentSelectedRow)return;
+  agentComparisonBase={...agentSelectedRow};
+  if(agentProcessSnapshot)renderAgentProcesses(...agentProcessSnapshot);
+  setT('#agentCompareResult','Baseline: '+agentComparisonBase.id+'. Select another finished request.');
+};
+$('#agentCompareSelected').onclick=()=>{
+  if(!agentComparisonBase||!agentSelectedRow)return;
+  const rows=[
+    ['Input tokens','prompt_tokens',''],['Reused prefix','reused_prompt_tokens',''],
+    ['Queue wait','queue_s','s'],['Prompt read','prompt_read_s','s'],['First streamed text','first_output_s','s'],
+    ['Output tokens','completion_tokens',''],['Total','elapsed_s','s'],
+  ];
+  $('#agentCompareResult').innerHTML='<p>Baseline → selected</p><ul>'+rows.map(([label,key,unit])=>
+    '<li>'+label+': '+processMetric(agentComparisonBase[key],unit)+' → '+processMetric(agentSelectedRow[key],unit)+'</li>'
+  ).join('')+'</ul>';
+};
+$('#agentRequestFilter').onchange=()=>{
+  selectedAgentRequest=null;
+  if(agentProcessSnapshot)renderAgentProcesses(...agentProcessSnapshot);
+};
+$('#agentRequestList').onclick=async event=>{
+  const selection=event.target.closest('button[data-agent-request]');
+  if(selection){
+    selectedAgentRequest=selection.dataset.agentRequest;
+    if(agentProcessSnapshot)renderAgentProcesses(...agentProcessSnapshot);
+    [...$('#agentRequestList').querySelectorAll('[data-agent-request]')]
+      .find(button=>button.dataset.agentRequest===selectedAgentRequest)?.focus();
+    return;
+  }
+  const button=event.target.closest('button[data-cancel-request]');
+  if(!button)return;
+  await cancelAgentRequest(button.dataset.cancelRequest,button);
+};
+$('#agentLiveInspect').onclick=()=>{
+  if(!agentLiveRequestId||!agentProcessSnapshot)return;
+  selectedAgentRequest=agentLiveRequestId;
+  $('#agentRequestFilter').value='active';
+  renderAgentProcesses(...agentProcessSnapshot);
+  const detail=$('#agentRequestDetail');
+  detail.scrollIntoView({block:'nearest'});
+  detail.tabIndex=-1;
+  detail.focus({preventScroll:true});
+};
+$('#agentLiveCancel').onclick=event=>{
+  if(agentLiveRequestId)cancelAgentRequest(agentLiveRequestId,event.currentTarget);
+};
+async function cancelAgentRequest(id,button){
+  button.disabled=true;
+  try{
+    const response=await fetch(url('/v1/requests/'+encodeURIComponent(id)+'/cancel'),
+      {method:'POST',headers:H(),signal:AbortSignal.timeout(5000)});
+    if(!response.ok)throw new Error(response.status===404?'The request has already ended.':'HTTP '+response.status);
+    agentCancellingId=id;
+    setT('#agentRequestAction','Cancellation requested. Waiting for the gateway to release the slot.');
+    pollAgentProcesses();
+  }catch(e){setT('#agentRequestAction',e.message);button.disabled=false}
+}
+function updateAgentFeedStatus(status){
+  agentLastFrame=new Date();
+  setT('#agentFeedStatus',status);
+  setT('#agentLastUpdated','Updated '+agentLastFrame.toLocaleTimeString());
+}
+async function pollAgentProcesses(){
+  clearTimeout(agentProcessTimer);
+  if(app.dataset.view!=='agent-processes'||agentProcessPending)return;
+  agentProcessPending=true;
+  const controller=new AbortController();
+  agentFeedController=controller;
+  try{
+    if(!agentLegacyGateway){
+      await streamAgentProcesses(controller);
+      if(!agentLegacyGateway)return;
+    }
+    const requests=['/health','/profile'].map(async path=>{
+      const response=await fetch(url(path),{headers:H(),signal:AbortSignal.any([controller.signal,AbortSignal.timeout(5000)])});
+      if(!response.ok)throw new Error(response.status);
+      return response.json();
+    });
+    const [health,profile]=await Promise.all([requests[0],requests[1].catch(()=>({unavailable:true}))]);
+    if(!controller.signal.aborted&&app.dataset.view==='agent-processes'){
+      updateAgentFeedStatus('Polling · 1s');
+      renderAgentProcesses(health,profile);
+    }
+  }catch(e){
+    if(app.dataset.view==='agent-processes'){
+      setT('#agentFeedStatus',agentProcessSnapshot?'Stale · reconnecting':'Reconnecting');
+      if(agentLastFrame)setT('#agentLastUpdated','Last update '+agentLastFrame.toLocaleTimeString());
+      $('#agentLiveCancel').disabled=true;
+      $$('#agentRequestList [data-cancel-request]').forEach(button=>{button.disabled=true});
+      delete $('#agentRequestList').dataset.rendered;
+      if(!agentProcessSnapshot)setT('#agentProcessStatus','Gateway unavailable. Start or reconnect it in Runtime.');
+    }
+  }finally{
+    agentFeedController=null;
+    agentProcessPending=false;
+    if(app.dataset.view==='agent-processes')agentProcessTimer=setTimeout(pollAgentProcesses,1000);
+  }
+}
+function stopAgentProcesses(){
+  clearTimeout(agentProcessTimer);
+  agentFeedController?.abort();
+  agentLegacyGateway=false;
+}
+async function streamAgentProcesses(controller){
+  let deadline;
+  const arm=()=>{
+    clearTimeout(deadline);
+    deadline=setTimeout(()=>controller.abort(),10000);
+  };
+  arm();
+  try{
+    const response=await fetch(url('/v1/requests/live'),{headers:H(),signal:controller.signal,cache:'no-store'});
+    if(response.status===404){agentLegacyGateway=true;return}
+    if(!response.ok||!response.body)throw new Error('Activity stream unavailable');
+    const reader=response.body.getReader(), decoder=new TextDecoder();
+    let buffer='';
+    while(app.dataset.view==='agent-processes'){
+      const {value,done}=await reader.read();
+      if(done)break;
+      buffer+=decoder.decode(value,{stream:true});
+      let newline;
+      while((newline=buffer.indexOf('\n'))!==-1){
+        const line=buffer.slice(0,newline);buffer=buffer.slice(newline+1);
+        const {health,profile}=JSON.parse(line);
+        if(controller.signal.aborted||app.dataset.view!=='agent-processes')return;
+        arm();
+        updateAgentFeedStatus('Live');
+        renderAgentProcesses(health,profile);
+      }
+    }
+    if(!controller.signal.aborted)throw new Error('Activity stream ended');
+  }finally{
+    clearTimeout(deadline);
+    if(!agentLegacyGateway)controller.abort();
+  }
+}
 function renderLive(h,L){const sy=h.system||{},wr=L&&L.state==='writing',tps=wr?(L.tok_s_now||L.tok_s||0):0;
   LVH.push(tps);if(LVH.length>120)LVH.shift();
   setT('#lvTps',wr?fmt(tps):'-');setT('#lvTpsSub',wr?`tg/s · media ${fmt(L.tok_s)}`:L?'legge il prompt':'fermo');
@@ -2197,7 +2703,11 @@ $('#mWelcome').addEventListener('click',e=>{if(e.target.id==='mWelcome')closeWel
 loadModels();pollJobs();
 
 /* ================================================= settings (real) */
-function renderConn(){const s=$('#probeStatus');s.dataset.ok=String(online);s.lastChild.textContent=online?`Motore raggiungibile · ${HEALTH?.arch||''}`:'Non connesso'}
+function renderConn(){
+  const s=$('#probeStatus');s.dataset.ok=String(online);
+  s.lastChild.textContent=online?`Motore raggiungibile · ${HEALTH?.arch||''}`:'Non connesso';
+  $('#chatRuntimeHint').hidden=online&&MODELS.length>0;
+}
 function renderSystem(){const h=HEALTH||{},sc=h.scheduler||{};const ss=$('#schedStatus');ss.dataset.ok=String(!!h.scheduler);ss.lastChild.textContent=h.scheduler?'Scheduler online':'Scheduler non raggiungibile';
   $('#sysArch').textContent=h.arch?`motore ${h.arch} · ${h.engine_restarts||0} riavvii`:'';
   $('#sysKv').innerHTML=[['Attive',sc.active||0],['In coda',sc.queued||0],['Completate',sc.completed||0],['Fallite',sc.failed||0]].map(([k,v])=>`<div><b>${nf(v)}</b><span>${k}</span></div>`).join('');
@@ -2222,16 +2732,20 @@ async function loadAgents(force){
   catch(e){AGENTS=null;if(s){s.dataset.ok='false';s.lastChild.textContent='Non trovo gli agenti: '+e.message}renderAgents();return}
   if(!ST.agentDir&&AGENTS.win&&AGENTS.win.home){ST.agentDir=AGENTS.win.home;saveST()}
   renderAgents()}
+let detectedOpenCodePath='';
 function renderAgents(){
   const g=$('#agentsGrid');if(!g)return;
   $('#agentModel').value=model?pretty(model):tr('prima scegli un modello');
   if(document.activeElement!==$('#agentDir'))$('#agentDir').value=ST.agentDir||'';
   const list=(AGENTS&&AGENTS.agents)||[];
   g.innerHTML=list.map(a=>{const on=a.installed&&a.wired;
-    const sub=!a.installed?'non installato':!a.wired?'non ancora collegabile':(a.where==='wsl'?'in WSL':'Windows');
+    const terminal=a.id==='opencode'&&detectedOpenCodePath&&!on;
+    const sub=terminal?'Use terminal':!a.installed?'non installato':!a.wired?'non ancora collegabile':(a.where==='wsl'?'in WSL':'Windows');
     return `<button class="agent${on?'':' is-off'}" data-id="${esc(a.id)}" ${on?'':'aria-disabled="true"'} title="${on?'Apri '+esc(a.name)+' collegato a colibri':esc(a.name)+': '+sub}"><span class="agent__logo">${AGENT_ICONS[a.id]||''}</span><b>${esc(a.name)}</b><small>${esc(sub)}</small></button>`}).join('');
   const s=$('#agentStatus'),n=list.filter(a=>a.installed&&a.wired).length;
-  if(AGENTS&&s&&!s.dataset.busy){s.dataset.ok=String(n>0);s.lastChild.textContent=n?n+(n===1?' agente pronto':' agenti pronti'):'Nessun agente installato'}}
+  if(AGENTS&&s&&!s.dataset.busy){s.dataset.ok=String(n>0||!!detectedOpenCodePath);
+    s.lastChild.textContent=n?n+(n===1?' launcher available':' launchers available'):
+      detectedOpenCodePath?'OpenCode detected · connect from its terminal':'No agent launchers detected';}}
 $('#agentsGrid').addEventListener('click',async e=>{const b=e.target.closest('.agent');if(!b||b.classList.contains('is-off'))return;
   const s=$('#agentStatus');
   if(!model){s.dataset.ok='false';s.lastChild.textContent='Prima scegli un modello';return}
@@ -2243,6 +2757,300 @@ $('#agentsGrid').addEventListener('click',async e=>{const b=e.target.closest('.a
 $('#agentDir').onchange=e=>{ST.agentDir=e.target.value.trim();saveST()};
 $('#agentRescan').onclick=()=>loadAgents(true);
 loadAgents();
+
+let runtimeBusy=false, runtimeSnapshot={}, agentTestController=null, previousBaseline=null;
+let settingsHealth, startupOptionsInitialized=false, agentPreviewConfig, agentProjectPreview;
+let agentProfiles=load('colibri.agentProfiles')||{};
+function renderAgentProfiles(){
+  const select=$('#agentProfile'),value=select.value;
+  select.replaceChildren(new Option('Select a project',''));
+  for(const folder of Object.keys(agentProfiles).sort())select.add(new Option(folder,folder));
+  select.value=Object.hasOwn(agentProfiles,value)?value:'';
+}
+renderAgentProfiles();
+$('#agentProfileSave').onclick=()=>{
+  const folder=$('#agentDir').value.trim();
+  if(!folder){setT('#agentProfileStatus','Enter a working folder first.');return}
+  agentProfiles={...agentProfiles,[folder]:{model:$('#agentModelId').value.trim(),
+    lean:$('#agentLean').checked,compaction:$('#agentCompaction').checked}};
+  if(!save('colibri.agentProfiles',agentProfiles)){setT('#agentProfileStatus','Browser storage unavailable.');return}
+  renderAgentProfiles();$('#agentProfile').value=folder;
+  setT('#agentProfileStatus','Profile saved in this browser.');
+};
+$('#agentProfile').onchange=e=>{
+  const folder=e.target.value;
+  if(!folder||!Object.hasOwn(agentProfiles,folder))return;
+  const profile=agentProfiles[folder];
+  $('#agentDir').value=ST.agentDir=folder;saveST();
+  $('#agentModelId').value=profile.model;
+  $('#agentLean').checked=profile.lean;
+  $('#agentCompaction').checked=profile.compaction!==false;
+  setT('#agentProfileStatus','Profile loaded.');
+  updateRuntime();
+};
+const launchFields={'ctx':'runtimeCtx','gpu':'runtimeGpu','max-queue':'runtimeQueue','queue-timeout':'runtimeQueueTimeout'};
+let captureDisplayTimer;
+function downloadSettingsFile(name,value){
+  const link=document.createElement('a');
+  link.href=URL.createObjectURL(new Blob([JSON.stringify(value,null,2)+'\n'],{type:'application/json'}));
+  link.download=name;link.click();
+  setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+}
+let runtimeCatalogLoaded=false, runtimeCatalogPending=false, runtimeActionMessage='';
+async function loadRuntimeCatalog(force=false){
+  if(runtimeCatalogPending||(!force&&runtimeCatalogLoaded))return;
+  runtimeCatalogPending=true;
+  const list=$('#settingsInstalledModels');
+  try{
+    const catalog=await jget('/models/catalog');
+    const rows=catalog.installed||[];
+    const ready=rows.filter(row=>row.installed&&row.status!=='incomplete');
+    const select=$('#runtimeModel'),selected=select.value;
+    select.replaceChildren(new Option('Select an installed model',''),
+      ...ready.map(row=>new Option(row.name,row.installed)));
+    select.value=ready.some(row=>row.installed===selected)?selected:'';
+    list.innerHTML=rows.map(row=>{
+      const available=ready.includes(row);
+      const notes=[row.family,row.kind&&row.kind!=='text'?row.kind:null,
+        Number.isFinite(row.bytes)?gbf(row.bytes/1e9)+' GB':null].filter(Boolean);
+      return '<div class="settings-model-row"><div><b>'+esc(row.name)+'</b>'+
+        (notes.length?'<p class="sub">'+esc(notes.join(' · '))+'</p>':'')+
+        (available?'':'<p class="sub">'+esc(row.summary||'Installation incomplete')+'</p>')+'</div>'+
+        (row.in_use?'<span class="badge badge--accent">Running</span>':available?
+          '<button class="sbtn" data-runtime-model="'+esc(row.installed)+'">Select in Runtime</button>':'')+'</div>';
+    }).join('')||'<p class="sub">No installed models. Open the catalog to download one.</p>';
+    runtimeCatalogLoaded=true;
+  }catch(e){
+    if(!runtimeCatalogLoaded)list.textContent='Installed models are unavailable from this UI.';
+  }finally{runtimeCatalogPending=false}
+}
+$('#settingsInstalledModels').onclick=e=>{
+  const button=e.target.closest('[data-runtime-model]');
+  if(!button)return;
+  $('#runtimeModel').value=button.dataset.runtimeModel;
+  runtimeActionMessage='';
+  location.hash='st-runtime';
+};
+async function updateRuntime(){
+  if(app.dataset.view!=='settings')return;
+  const [rt,h,m]=await Promise.all([
+    fetch('/runtime',{signal:AbortSignal.timeout(3000)}).then(r=>r.ok?r.json():{}).catch(()=>({})),
+    jget('/health').catch(()=>null),
+    jget('/v1/models').catch(()=>null)
+  ]);
+  runtimeSnapshot=rt;
+  settingsHealth=h;
+  if(rt.managed&&!startupOptionsInitialized){
+    for(const [key,id] of Object.entries(launchFields))$('#'+id).value=rt.launch_options?.[key]??'';
+    startupOptionsInitialized=true;
+  }
+  if(rt.managed)loadRuntimeCatalog();
+  const liveModel=m?.data?.[0]?.id;
+  const active=h?.scheduler?.active||0, queued=h?.scheduler?.queued||0;
+  $('#runtimeState').textContent=h?.status==='ok'?'Ready':rt.owned?'Starting gateway · '+rt.elapsed_s+'s':rt.error?'Gateway failed':'Gateway offline';
+  $('#runtimeModels').textContent='Running model: '+(liveModel||'—')+' · Saved CLI setup: '+(rt.startup_model||'—');
+  const turns=h?.live||[];
+  $('#runtimeProgress').textContent=active+' active · '+queued+' queued'+turns.map(t=>
+    ' · '+(t.state==='reading'?'Reading prompt':t.state==='writing'?'Generating':t.state)+' · '+Math.round(t.elapsed_s||0)+'s · '+(t.prompt_tokens??'—')+' input · '+(t.tokens||0)+' output'+(t.tok_s_now?' · '+t.tok_s_now.toFixed(1)+' tok/s':'')).join('');
+  $('#runtimeProgress').dataset.active=String(active+queued);
+  setT('#settingsGateway',runtimeBusy?'Working…':h?.status==='ok'?'Ready':rt.error?'Gateway failed':rt.owned?'Starting':'Gateway offline');
+  $('#settingsGateway').classList.toggle('badge--accent',h?.status==='ok');
+  setT('#settingsLiveModel',liveModel||'No model loaded');
+  setT('#settingsRequestCount',active+' active · '+queued+' queued');
+  const next=$('#settingsNextLink');
+  if(active||queued){
+    setT('#settingsNext','A request is in progress.');
+    next.href='#agent-processes';setT('#settingsNextLink','Watch requests');
+  }else if(h?.status==='ok'){
+    setT('#settingsNext','The model is ready for chat and agent requests.');
+    next.href='#st-agents';setT('#settingsNextLink','Connect an agent');
+  }else if(rt.owned){
+    setT('#settingsNext','The selected model is loading.');
+    next.href='#st-runtime';setT('#settingsNextLink','View startup');
+  }else{
+    setT('#settingsNext',rt.managed?'Select a model to start the gateway.':'Check the gateway connection.');
+    next.href=rt.managed?'#st-runtime':'#st-conn';setT('#settingsNextLink',rt.managed?'Choose a model':'Connection');
+  }
+  setT('#settingsApiAddress',rt.api||'Local gateway API unavailable');
+  $('#copySettingsApi').disabled=!rt.api;
+  setT('#runtimeEffective',h?'Effective context: '+(h.context_tokens??'—')+' · Queue: '+
+    (h.scheduler?.max_queue??'—')+' · Queue timeout: '+(h.scheduler?.queue_timeout_seconds??'—')+'s':'No effective settings until the gateway starts.');
+  for(const id of Object.values(launchFields))$('#'+id).disabled=!rt.managed;
+  if(!runtimeBusy)$('#runtimeMessage').textContent=runtimeActionMessage||rt.error||
+    (!rt.managed?'Start Colibri with the standalone launcher to manage a local model.':
+      h&&!rt.owned?'This gateway was started outside this UI.':
+      h&&rt.owned?'Stop the running model before loading a different one.':'');
+  for(const b of $$('#runtimeActions button'))b.disabled=runtimeBusy||!rt.managed||(b.dataset.runtime==='start'?rt.owned||!!h||!$('#runtimeModel').value:!rt.owned);
+  $('#openCodePath').textContent='Executable: '+(rt.opencode||'not found on the UI process PATH')+' · API: '+(rt.api||'—');
+  if((rt.opencode||'')!==detectedOpenCodePath){
+    detectedOpenCodePath=rt.opencode||'';renderAgents();
+  }
+  if(liveModel&&!$('#agentModelId').value)$('#agentModelId').value=liveModel;
+  setT('#agentConnectionChecks',(rt.opencode?'OpenCode found':'OpenCode not found')+' · '+
+    (liveModel?'API reachable · '+(liveModel===$('#agentModelId').value.trim()?'Model matches':'Model ID differs'):'API offline'));
+}
+setInterval(updateRuntime,2000);
+$('#runtimeModel').onchange=()=>{runtimeActionMessage='';updateRuntime()};
+if(!location.hash){
+  fetch('/runtime').then(r=>r.ok?r.json():{}).then(async rt=>{
+    if(rt.managed&&(!location.hash||location.hash==='#chat')&&!await jget('/health').catch(()=>null)
+      &&location.hash==='#chat'){
+      location.hash='st-runtime';
+      updateRuntime();
+    }
+  }).catch(()=>{});
+}
+$('#runtimeActions').onclick=async e=>{
+  const action=e.target.dataset.runtime;if(!action||runtimeBusy)return;
+  const count=Number($('#runtimeProgress').dataset.active||0);
+  if(action!=='start'&&count&&!confirm('Interrupt '+count+' active or queued request(s)?'))return;
+  runtimeBusy=true;
+  runtimeActionMessage='';
+  for(const b of $$('#runtimeActions button'))b.disabled=true;
+  $('#runtimeMessage').textContent=action+' in progress…';
+  try{
+    const options={};
+    for(const [key,id] of Object.entries(launchFields)){
+      const field=$('#'+id);
+      if(action!=='stop'&&!field.checkValidity())throw new Error('Invalid value for '+key+'.');
+      if(field.value!=='')options[key]=key==='gpu'?field.value:Number(field.value);
+    }
+    const r=await fetch('/runtime/'+action,{method:'POST',headers:AH,
+      body:action==='stop'?undefined:JSON.stringify({model:$('#runtimeModel').value,options})});
+    const data=await r.json();if(!r.ok)throw new Error(data.error);
+  }catch(e){runtimeActionMessage=e.message;$('#runtimeMessage').textContent=e.message}
+  finally{runtimeBusy=false;updateRuntime()}
+};
+$('#runtimeLogButton').onclick=async()=>{
+  const output=$('#runtimeLog');output.hidden=false;
+  try{
+    const r=await fetch('/runtime/log',{signal:AbortSignal.timeout(5000)});
+    if(!r.ok)throw new Error('Log unavailable.');
+    output.textContent=(await r.json()).log||'No startup log yet.';
+  }catch(e){output.textContent=e.message}
+};
+$('#copySettingsApi').onclick=async()=>{
+  try{await navigator.clipboard.writeText(runtimeSnapshot.api);setT('#settingsApiAddress',runtimeSnapshot.api+' · Copied')}
+  catch(e){setT('#settingsApiAddress',runtimeSnapshot.api+' · Copy unavailable')}
+};
+for(const [id,action] of [['captureArm','arm'],['captureRead','read'],['captureClear','clear']]){
+  $('#'+id).onclick=async()=>{
+    const output=$('#captureOutput');
+    try{
+      const r=await fetch('/v1/requests/capture'+(action==='read'?'':'/'+action),
+        {method:action==='read'?'GET':'POST',headers:{...H(),'X-Colibri-UI':'1'},signal:AbortSignal.timeout(5000)});
+      if(!r.ok)throw new Error('Capture unavailable (HTTP '+r.status+').');
+      const data=await r.json();
+      clearTimeout(captureDisplayTimer);
+      output.hidden=!data.capture?.payload;
+      output.textContent=data.capture?.payload?JSON.stringify(data.capture.payload,null,2):'';
+      if(data.capture?.payload)captureDisplayTimer=setTimeout(()=>{
+        output.hidden=true;output.textContent='';setT('#captureStatus','Capture display cleared.');
+      },60000);
+      setT('#captureStatus',data.armed?'Waiting for the next text request.':data.capture?.oversize?
+        'The request exceeded the capture size limit.':data.capture?'Captured '+data.capture.id:'No capture retained.');
+    }catch(e){output.hidden=true;output.textContent='';setT('#captureStatus',e.message)}
+  };
+}
+$('#exportDiagnostics').onclick=()=>{
+  const h=settingsHealth||{};
+  const fields=['id','client','model','stage','endpoint','elapsed_s','queue_s','first_output_s','prompt_tokens',
+    'completion_tokens','reused_prompt_tokens','fresh_prompt_tokens','prompt_read_s','max_output_tokens',
+    'http_status','finish_reason','error_code','tool_calls','tool_output_unparsed','timeline'];
+  const summary=row=>Object.fromEntries(fields.filter(key=>row[key]!==undefined).map(key=>[key,row[key]]));
+  downloadSettingsFile('colibri-diagnostics.json',{captured_at:new Date().toISOString(),status:h.status,
+    scheduler:h.scheduler,active:(h.requests||[]).map(summary),recent:(h.recent_requests||[]).map(summary)});
+};
+function agentProjectSettings(){
+  return {folder:$('#agentDir').value.trim(),model:$('#agentModelId').value.trim(),
+    lean:$('#agentLean').checked,compaction:$('#agentCompaction').checked};
+}
+async function editAgentProject(action,body){
+  const response=await fetch('/runtime/opencode/'+action,{method:'POST',headers:AH,body:JSON.stringify(body),
+    signal:AbortSignal.timeout(action==='test'?65000:5000)});
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.error||'HTTP '+response.status);
+  return data;
+}
+$('#agentConfig').onclick=async ()=>{
+  const id=$('#agentModelId').value.trim(),api=runtimeSnapshot.api;
+  const preview=$('#agentConfigPreview');preview.hidden=false;
+  const diff=$('#agentProjectDiff');diff.hidden=true;diff.textContent='';
+  agentProjectPreview=null;$('#agentApply').disabled=true;
+  agentPreviewConfig=null;$('#agentDownload').disabled=true;
+  if(!id||!api){preview.textContent='Enter the model ID and connect to a local gateway.';return}
+  const config={model:'colibri/'+id,provider:{colibri:{npm:'@ai-sdk/openai-compatible',name:'Colibri',options:{baseURL:api},models:{[id]:{name:id}}}}};
+  if($('#agentLean').checked)config.mcp={solidcraft:{enabled:false}};
+  config.compaction={auto:$('#agentCompaction').checked};
+  agentPreviewConfig=config;$('#agentDownload').disabled=false;
+  preview.textContent=JSON.stringify(config,null,2);
+  const settings=agentProjectSettings();
+  if(!settings.folder){setT('#agentProjectEditStatus','Enter a working folder to preview a file change.');return}
+  try{
+    agentProjectPreview=await editAgentProject('preview',settings);
+    diff.hidden=false;diff.textContent=agentProjectPreview.diff||'Settings already match.';
+    $('#agentApply').disabled=!agentProjectPreview.diff;
+    setT('#agentProjectEditStatus',agentProjectPreview.path);
+  }catch(e){setT('#agentProjectEditStatus',e.message)}
+};
+$('#agentDownload').onclick=()=>{if(agentPreviewConfig)downloadSettingsFile('opencode.jsonc',agentPreviewConfig)};
+$('#agentApply').onclick=async ()=>{
+  if(!agentProjectPreview)return;
+  $('#agentApply').disabled=true;
+  try{
+    const result=await editAgentProject('apply',{...agentProjectSettings(),base:agentProjectPreview.base,
+      revision:agentProjectPreview.revision,path:agentProjectPreview.path});
+    setT('#agentProjectEditStatus',result.applied?'Applied to '+result.path+'. Open a new OpenCode session.':'Settings already match.');
+  }catch(e){setT('#agentProjectEditStatus',e.message)}
+  finally{agentProjectPreview=null}
+};
+$('#agentRestore').onclick=async ()=>{
+  try{
+    const result=await editAgentProject('restore',{folder:$('#agentDir').value.trim()});
+    setT('#agentProjectEditStatus','Restored '+result.path);
+    $('#agentProjectDiff').hidden=true;$('#agentApply').disabled=true;agentProjectPreview=null;
+  }catch(e){setT('#agentProjectEditStatus',e.message)}
+};
+$('#agentOpenCodeTest').onclick=async ()=>{
+  const button=$('#agentOpenCodeTest');
+  button.disabled=true;
+  setT('#openCodeBaseline','Waiting for OpenCode to return the test reply…');
+  setT('#agentProjectEditStatus','OpenCode probe running · up to 60 seconds.');
+  try{
+    const result=await editAgentProject('test',agentProjectSettings());
+    const outcome=result.ok?'OpenCode returned the expected reply':result.outcome==='timeout'?
+      'No reply before the test deadline':'OpenCode probe ended: '+result.outcome;
+    const summary=outcome+' · '+result.elapsed_s+'s total';
+    setT('#openCodeBaseline',summary);setT('#agentProjectEditStatus',summary);
+  }catch(e){
+    setT('#openCodeBaseline',e.message);setT('#agentProjectEditStatus',e.message);
+  }finally{button.disabled=false}
+};
+$('#agentTestCancel').onclick=()=>agentTestController?.abort();
+$('#agentTest').onclick=async ()=>{
+  if(agentTestController)return;
+  const id=$('#agentModelId').value.trim(),prompt=$('#agentTestPrompt').value;
+  const limit=Number($('#agentTestLimit').value);
+  const result=$('#agentTestResults');
+  if(!id||!prompt.trim()||!Number.isInteger(limit)||limit<1||limit>256){result.textContent='Provide a model, prompt, and a limit from 1 to 256.';return}
+  const ctl=new AbortController();agentTestController=ctl;
+  $('#agentTest').disabled=true;$('#agentTestCancel').disabled=false;
+  const start=performance.now(), timer=setTimeout(()=>ctl.abort(),60000);
+  result.textContent='Waiting for a direct gateway reply…';
+  try{
+    const r=await fetch(url('/v1/chat/completions'),{method:'POST',headers:{...H(),'Content-Type':'application/json'},signal:ctl.signal,
+      body:JSON.stringify({model:id,messages:[{role:'user',content:prompt}],max_tokens:limit,temperature:0})});
+    if(!r.ok)throw new Error(await errText(r));
+    const data=await r.json(),seconds=(performance.now()-start)/1000;
+    if(!data.choices?.length)throw new Error('No completion received.');
+    const current=id+' · '+seconds.toFixed(2)+'s total · '+(data.usage?.prompt_tokens??'—')+' input · '+(data.usage?.completion_tokens??'—')+' output';
+    result.textContent='Current: '+current+(previousBaseline?' | Previous: '+previousBaseline:'');
+    setT('#baselinePrevious',previousBaseline||'Run another direct API test to compare.');
+    setT('#baselineLatest',current);
+    previousBaseline=current;
+  }catch(e){result.textContent=ctl.signal.aborted?'Test cancelled or reached its 60-second limit.':e.message}
+  finally{clearTimeout(timer);agentTestController=null;$('#agentTest').disabled=false;$('#agentTestCancel').disabled=true}
+};
 {const sl=$('#setLang');sl.innerHTML=Object.entries(LANGS).map(([k,v])=>`<option value="${k}" ${k===LANG?'selected':''}>${v}</option>`).join('');
   sl.onchange=e=>setLang(e.target.value)}
 I18N_RENDER.push(()=>{for(const f of [renderSettings,renderAgents,renderConvList,renderSystem,renderConn,renderModelMenus,renderModelsPage,renderPlus,renderMonitor,renderProfiling]){try{f()}catch(e){}}});

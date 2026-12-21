@@ -17,11 +17,11 @@ with neither it answers 404 and the page says the feature is not available.
 Streams (chat in SSE) are passed through chunk by chunk. A confirmed client reset
 or failed response write closes upstream. A client that only closes its request
 write side can still read its response."""
-import argparse, hmac, ipaddress, json, os, secrets, sys, time, urllib.parse
+import argparse, errno, hmac, ipaddress, json, os, secrets, signal, sys, threading, time, urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import agents, docs, responses_shim, web   # noqa: E402
+import agents, benchmarks, docs, opencode_config, responses_shim, runtime, web   # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROXIED = ("/v1/", "/health", "/profile", "/experts", "/power")
@@ -42,6 +42,7 @@ def host_name(value):
 
 
 class Handler(BaseHTTPRequestHandler):
+    runtime = None
     protocol_version = "HTTP/1.1"
     backend = None
     models_backend = None   # a models service elsewhere (--models-backend)
@@ -213,6 +214,7 @@ class Handler(BaseHTTPRequestHandler):
             body = f.read()
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("X-Colibri-UI", "1")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         if (self._peer_local() and host_name(self.headers.get("Host")) in LOOPBACK
@@ -333,11 +335,46 @@ class Handler(BaseHTTPRequestHandler):
 
     def _route(self):
         path = urllib.parse.urlparse(self.path).path
+        if path.startswith("/v1/requests/capture") and (not self._peer_local() or not self._local_ok(self.command == "POST")):
+            return self._json(403, {"error": "Local UI only"})
         if (path.startswith(PROXIED) or path == "/v1/responses") and not self._api_host_ok():
             return self._host_refused()
         if ((path.startswith(PROXIED) or path == "/v1/responses") and self.command not in ("GET", "HEAD")
                 and not self._origin_ok()):
             return self._origin_refused()
+        if path == "/runtime" or path.startswith("/runtime/"):
+            if not self._peer_local() or not self._local_ok(self.command == "POST"):
+                return self._json(403, {"error": "Local UI only"})
+            if self.runtime is None:
+                return self._json(404, {"error": "Runtime unavailable"})
+            if path == "/runtime" and self.command == "GET":
+                return self._json(200, self.runtime.status())
+            if path == "/runtime/log" and self.command == "GET":
+                return self._json(200, {"log": self.runtime.log_tail()})
+            if self.command == "POST":
+                length = self.headers.get("Content-Length", "0")
+                if not length.isdecimal() or int(length) > 8192:
+                    self.close_connection = True
+                    return self._json(400, {"error": "Invalid runtime request size"})
+                try:
+                    data = json.loads(self.rfile.read(int(length))) if int(length) else {}
+                    if not isinstance(data, dict):
+                        raise ValueError
+                except ValueError:
+                    return self._json(400, {"error": "Invalid runtime request"})
+                if path in ("/runtime/opencode/preview", "/runtime/opencode/apply", "/runtime/opencode/restore"):
+                    try:
+                        return self._json(200, opencode_config.project_config(path.rsplit("/", 1)[-1], data))
+                    except (OSError, ValueError, RecursionError) as error:
+                        return self._json(409, {"error": str(error)})
+                if path == "/runtime/opencode/test":
+                    try:
+                        return self._json(200, benchmarks.opencode_probe(
+                            data, self.runtime.backend.geturl().rstrip("/") + "/v1", self._gateway_key()))
+                    except (OSError, ValueError) as error:
+                        return self._json(409, {"error": str(error)})
+                return self._json(*self.runtime.action(path.rsplit("/", 1)[-1], data.get("model"), data.get("options")))
+            return self._json(405, {"error": "Method not allowed"})
         if path == "/doc/extract" and self.command == "POST":
             self._doc()
         elif path.startswith("/web/") and self.command == "GET":
@@ -458,9 +495,9 @@ def main():
                          "(coli stop, Ctrl-C, a crash)")
     ap.add_argument("--exit-with-stdin", action="store_true",
                     help="exit when stdin closes (an older `coli web`; on Windows: when the parent ends)")
+    ap.add_argument("--open-browser", action="store_true", help="open the UI after binding its port")
     a = ap.parse_args()
     if a.exit_with_parent or a.exit_with_stdin:
-        import threading
         if a.exit_with_parent or os.name == "nt":
             # No read of stdin: on Windows a read that waits on the pipe holds it, and what else
             # touches that pipe waits with it, a child process that inherits it among them.
@@ -501,17 +538,49 @@ def main():
     if not a.models_backend and Handler.backend.hostname in ("127.0.0.1", "localhost", "::1"):
         try:   # the gateway is on this machine: the Models page is served from here
             import models
+            import setup_flow
             models.start(a.backend, a.models_dir)
             Handler.models = models
+            Handler.runtime = runtime.Runtime(
+                Handler.backend, setup_flow,
+                os.name == "posix" and not (a.exit_with_parent or a.exit_with_stdin) and a.host in LOOPBACK
+                and Handler.backend.hostname in LOOPBACK and Handler.backend.scheme == "http", models,
+            )
         except Exception as e:   # noqa: BLE001 - a tree without colibri's setup modules: no Models page
             print("colibri UI: no Models page (%s: %s)" % (type(e).__name__, e), file=sys.stderr)
-    srv = ThreadingHTTPServer((a.host, a.port), Handler)
+    try:
+        srv = ThreadingHTTPServer((a.host, a.port), Handler)
+    except OSError as error:
+        if error.errno == errno.EADDRINUSE or getattr(error, "winerror", None) == 10048:
+            sys.exit(f"Colibri UI cannot use port {a.port}: it is already in use. "
+                     "Choose another UI port with coli ui --port PORT.")
+        raise
     srv.daemon_threads = True
     print("colibri UI: http://%s:%d  (the gateway: %s)" % (a.host, a.port, a.backend), flush=True)
+    stopping = False
+
+    def stop_on_signal(signum, frame):
+        nonlocal stopping
+        if not stopping:
+            stopping = True
+            threading.Thread(target=srv.shutdown, daemon=True).start()
+
+    for name in ("SIGHUP", "SIGTERM", "SIGINT"):
+        if hasattr(signal, name):
+            signal.signal(getattr(signal, name), stop_on_signal)
+    if a.open_browser:
+        import webbrowser
+        host = "127.0.0.1" if a.host in ("0.0.0.0", "") else a.host
+        threading.Thread(target=webbrowser.open, args=(f"http://{host}:{a.port}/",), daemon=True).start()
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
         pass
+    finally:
+        srv.server_close()
+        if Handler.runtime and Handler.runtime.managed:
+            with Handler.runtime.lock:
+                Handler.runtime.stop()
 
 
 if __name__ == "__main__":

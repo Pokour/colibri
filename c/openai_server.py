@@ -8534,6 +8534,9 @@ def engine_chats(engine):
 _PROGRESS_FRAMES = frozenset(("ACCEPT", "DATA", "ECHO", "TOOL", "DECISION"))
 
 
+_request_activity_context = threading.local()
+
+
 class _Pending:
     """One in-flight engine request: the queue its frames are delivered on, whether it asked
     for the per-token numeric channel, and any fault the dispatcher has recorded against it.
@@ -8548,7 +8551,8 @@ class _Pending:
     keeps holding it until the engine says the turn is over. Dropping the entry instead
     would free the admission while the engine is still generating, and the next request
     would submit into a pipe nobody is reading."""
-    __slots__ = ("events", "logprob_channel", "failed", "progress_at", "decoding_at", "cancel_at")
+    __slots__ = ("events", "logprob_channel", "failed", "progress_at", "decoding_at", "cancel_at",
+                 "activity_id", "activity_update")
 
     def __init__(self, logprob_channel=False):
         self.progress_at = time.monotonic()
@@ -8557,6 +8561,8 @@ class _Pending:
         self.events = queue.Queue()
         self.logprob_channel = logprob_channel
         self.failed = None
+        self.activity_id = getattr(_request_activity_context, "id", None)
+        self.activity_update = getattr(_request_activity_context, "update", None)
 
 
 class Engine:
@@ -9038,17 +9044,37 @@ class Engine:
                     with self.pending_lock:
                         entry = self.pending.get(request_id)
                     if entry is not None and entry.failed is None:
+                        prompt_tokens = int(fields[2])
                         with self.live_lock:
-                            self.live[request_id] = {"started": time.time(), "prompt_tokens": int(fields[2]),
+                            self.live[request_id] = {"started": time.time(), "prompt_tokens": prompt_tokens,
+                                                     "activity_id": entry.activity_id,
                                                      "tokens": 0, "first": None, "last": None,
                                                      "recent": collections.deque(maxlen=32),
                                                      "forwards0": self.hits_live_seq}
-                        entry.events.put(("accept", {"prompt_tokens": int(fields[2])}))
+                        if entry.activity_update is not None:
+                            entry.activity_update(prompt_tokens=prompt_tokens)
+                        entry.events.put(("accept", {"prompt_tokens": prompt_tokens}))
+                elif kind == "PREFILL" and len(fields) == 4:
+                    if fields[2].isdigit() and fields[3].isdigit():
+                        metrics = {"reused_prompt_tokens": int(fields[2]), "fresh_prompt_tokens": int(fields[3])}
+                        with self.live_lock:
+                            live = self.live.get(fields[1])
+                            if live is not None:
+                                live.update(metrics)
+                        with self.pending_lock:
+                            entry = self.pending.get(fields[1])
+                        if entry is not None and entry.activity_update is not None:
+                            entry.activity_update(**metrics)
                 elif kind == "DONE" and len(fields) >= 7:
                     request_id = fields[1]
                     stats = self._stats(fields[2:])
                     with self.live_lock:
-                        self.live.pop(request_id, None)
+                        live = self.live.pop(request_id, None) or {}
+                    for key in ("reused_prompt_tokens", "fresh_prompt_tokens"):
+                        if key in live:
+                            stats[key] = live[key]
+                    if live.get("first") is not None:
+                        stats["prompt_read_s"] = round(live["first"] - live["started"], 3)
                     with self.pending_lock:
                         entry = self.pending.pop(request_id, None)
                     if entry is not None:
@@ -9143,6 +9169,8 @@ class Engine:
                     span = now - r[0]              # stalled: the recent rate falls
                 cur = (len(r) - 1) / span if len(r) > 1 and span > 0 else 0.0
                 out.append({"state": "writing" if first else "reading",
+                            **{k: lv[k] for k in ("activity_id", "reused_prompt_tokens", "fresh_prompt_tokens")
+                               if lv.get(k) is not None},
                             "elapsed_s": round(now - lv["started"], 3),
                             "read_s": round((first or now) - lv["started"], 3),
                             "prompt_tokens": lv["prompt_tokens"], "tokens": n,
@@ -9668,6 +9696,11 @@ class APIServer(ThreadingHTTPServer):
         self.api_key = api_key
         self.max_tokens = max_tokens
         self.scheduler = GenerationScheduler(max_queue, queue_timeout, kv_slots)
+        self.activity_lock = threading.Lock()
+        self.activity_active = {}
+        self.activity_recent = collections.deque(maxlen=50)
+        self.activity_capture_until = 0
+        self.activity_capture = None
         self.scheduler.set_concurrency(engine_concurrency(engine, kv_slots))
         self.kv_slots = kv_slots
         self.cors_origins = tuple(cors_origins)
@@ -10050,6 +10083,7 @@ class APIHandler(BaseHTTPRequestHandler):
         """Single choke point for "the status line is out". Overriding here rather than
         tracking it at each call site means no responder can forget (#597 item 3)."""
         self._committed = True
+        self._activity_update(http_status=code)
         # The request is fully read by the time anything answers, so the read
         # deadline has done its job. Restore the plain per-operation timeout:
         # generation legitimately takes minutes and must not inherit a clock
@@ -10262,6 +10296,12 @@ class APIHandler(BaseHTTPRequestHandler):
         try:
             self._check_host()
             path = urlsplit(self.path).path
+            if path == "/v1/requests/live":
+                self.require_auth()
+                return self._stream_request_activity()
+            if path == "/v1/requests/capture":
+                self.require_auth()
+                return self._capture_control("read", request_id)
             if path == "/metrics":
                 self.require_auth()
                 data = self.server.scheduler.prometheus().encode("utf-8")
@@ -10304,7 +10344,7 @@ class APIHandler(BaseHTTPRequestHandler):
                     if hwinfo: payload["hwinfo"] = hwinfo
                     payload["capabilities"] = self.server.capabilities()
                     eng = self.server.engine
-                    payload["live"] = eng.live_snapshot() if hasattr(eng, "live_snapshot") else []
+                    payload.update(self._request_activity())
                     payload["system"] = _system_stats(eng)
                     if is_image_engine(self.server.engine):
                         payload["image"] = dict(getattr(self.server.engine, "info", None) or {})
@@ -10387,21 +10427,168 @@ class APIHandler(BaseHTTPRequestHandler):
         self.send_cors_headers()
         self.end_headers()
 
+    def _capture_control(self, action, request_id):
+        if self.client_address[0] not in ("127.0.0.1", "::1"):
+            raise APIError(403, "Request capture is available locally only.", None, "forbidden")
+        with self.server.activity_lock:
+            now = time.monotonic()
+            if action == "arm":
+                self.server.activity_capture = None
+                self.server.activity_capture_until = now + 300
+            elif action == "clear":
+                self.server.activity_capture = None
+                self.server.activity_capture_until = 0
+            capture = self.server.activity_capture
+            if capture and capture["expires"] <= now:
+                self.server.activity_capture = capture = None
+            result = {"armed": self.server.activity_capture_until > now,
+                      "capture": {k: v for k, v in capture.items() if k != "expires"} if capture else None}
+        self.send_json(200, result, request_id)
+
+    def _capture_next_request(self, body, request_id):
+        with self.server.activity_lock:
+            now = time.monotonic()
+            if self.server.activity_capture_until <= now:
+                return
+            self.server.activity_capture_until = 0
+            allowed = ("model", "messages", "prompt", "system", "tools", "tool_choice", "temperature",
+                       "top_p", "top_k", "max_tokens", "max_completion_tokens", "stream")
+            payload = {key: body[key] for key in allowed if key in body}
+            if len(json.dumps(payload).encode("utf-8")) > 131072:
+                payload = None
+            self.server.activity_capture = {"id": request_id, "payload": payload,
+                                            "oversize": payload is None, "expires": now + 300}
+        def expire():
+            with self.server.activity_lock:
+                capture = self.server.activity_capture
+                if capture and capture["id"] == request_id:
+                    self.server.activity_capture = None
+        timer = threading.Timer(300, expire)
+        timer.daemon = True
+        timer.start()
+
+    def _request_activity(self):
+        engine = self.server.engine
+        with self.server.activity_lock:
+            now = time.monotonic()
+            active = [
+                dict(row, timeline=list(row.get("timeline", ())), elapsed_s=round(now - row["started"], 3))
+                for row, _ in self.server.activity_active.values()
+            ]
+            recent = list(self.server.activity_recent)
+        live = engine.live_snapshot() if hasattr(engine, "live_snapshot") else []
+        by_id = {row["id"]: row for row in active}
+        for turn in live:
+            row = by_id.get(turn.get("activity_id"))
+            if row is not None:
+                row.update({key: turn[key] for key in ("prompt_tokens", "read_s", "tok_s_now",
+                                                       "reused_prompt_tokens", "fresh_prompt_tokens") if key in turn},
+                           completion_tokens=turn["tokens"], engine_stage=turn["state"])
+        return {"requests": active, "recent_requests": recent, "live": live}
+
+    def _stream_request_activity(self):
+        """Send metadata snapshots over one authenticated, close-delimited connection."""
+        self.send_response(200)
+        self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Connection", "close")
+        self.send_cors_headers()
+        self.end_headers()
+        self.close_connection = True
+        previous = None
+        heartbeat_at = 0
+        try:
+            while not self.client_disconnected():
+                engine = self.server.engine
+                snapshot = self._request_activity()
+                scheduler = self.server.scheduler.snapshot()
+                snapshot.update(status="ok" if engine_alive(engine) and not self.server.scheduler.paused
+                                else "engine_unavailable", scheduler=scheduler)
+                profile = {"seq": getattr(engine, "profile_seq", 0),
+                           "turns": list(getattr(engine, "profile", ()) or ())[-10:]}
+                frame = json.dumps({"health": snapshot, "profile": profile}, separators=(",", ":"))
+                now = time.monotonic()
+                if frame != previous or now >= heartbeat_at:
+                    self.wfile.write((frame + "\n").encode("utf-8"))
+                    self.wfile.flush()
+                    previous = frame
+                    heartbeat_at = now + 5
+                time.sleep(0.25 if snapshot["requests"] or snapshot["live"] else 0.5)
+        except (OSError, ValueError):
+            pass  # monitor closed or network connection lost
+
+    def _activity_update(self, **fields):
+        self._update_activity_row(getattr(self, "_activity", None), **fields)
+
+    def _update_activity_row(self, activity, **fields):
+        if activity is not None:
+            with self.server.activity_lock:
+                if activity["stage"] == "cancelling":
+                    fields.pop("stage", None)
+                stage = fields.get("stage")
+                if stage and stage != activity["stage"]:
+                    elapsed = round(time.monotonic() - activity["started"], 3)
+                    activity["timeline"].append({"stage": stage, "at_s": elapsed})
+                    if stage == "generating":
+                        activity.setdefault("first_output_s", elapsed)
+                activity.update(fields)
+
     def do_POST(self):
         request_id = "req_" + uuid.uuid4().hex
+        self._activity = None
+        self._activity_cancel = None
+        _request_activity_context.id = None
+        _request_activity_context.update = None
+        outcome = "completed"
         try:
             self._check_host()
             self._check_origin()
             self.require_auth()
+            path = urlsplit(self.path).path
+            parts = path.split("/")
+            if parts[:4] == ["", "v1", "requests", "capture"] and len(parts) == 5 and parts[4] in ("arm", "clear"):
+                if self.headers.get("Content-Length", "0") != "0":
+                    raise APIError(400, "Capture controls do not accept a request body.", None, "invalid_request")
+                return self._capture_control(parts[4], request_id)
+            if len(parts) == 5 and parts[1:3] == ["v1", "requests"] and parts[4] == "cancel":
+                if self.client_address[0] not in ("127.0.0.1", "::1"):
+                    raise APIError(403, "Request cancellation is available locally only.", None, "forbidden")
+                target = parts[3]
+                with self.server.activity_lock:
+                    item = self.server.activity_active.get(target)
+                    if item:
+                        item[0]["stage"] = "cancelling"
+                        item[0].setdefault("timeline", []).append({
+                            "stage": "cancelling",
+                            "at_s": round(time.monotonic() - item[0]["started"], 3),
+                        })
+                        item[1].set()
+                self.send_json(202 if item else 404, {"accepted": bool(item)}, request_id)
+                return
+            if path in ("/v1/chat/completions", "/v1/completions", "/v1/messages"):
+                agent = self.headers.get("User-Agent", "").lower()
+                self._activity = {"id": request_id, "stage": "receiving", "model": self.server.model_id,
+                                  "client": "OpenCode" if "opencode" in agent else "Unknown client",
+                                  "started": time.monotonic(), "endpoint": path,
+                                  "timeline": [{"stage": "receiving", "at_s": 0}]}
+                self._activity_cancel = threading.Event()
+                _request_activity_context.id = request_id
+                _request_activity_context.update = lambda **fields: self._update_activity_row(activity, **fields)
+                activity = self._activity
+                with self.server.activity_lock:
+                    self.server.activity_active[request_id] = (self._activity, self._activity_cancel)
             try:
                 body = self.read_json()
             except TimeoutError:
+                outcome = "intake_timeout"
                 # Only request intake is on this deadline. A later timeout
                 # from the engine keeps the existing structured 500 response.
                 self.close_connection = True
                 self.log_error("request read deadline exceeded")
                 return
-            path = urlsplit(self.path).path
+            self._activity_update(stage="preparing")
+            if self._activity is not None and isinstance(body, dict):
+                self._capture_next_request(body, request_id)
             # A client written for Jev sends "jev-latest": on that route the
             # served model answers whatever name was asked for.
             if path != "/v1/systemone":
@@ -10432,18 +10619,33 @@ class APIHandler(BaseHTTPRequestHandler):
             else:
                 raise APIError(404, "Not found.", None, "not_found")
         except APIError as error:
+            outcome = "failed"
+            self._activity_update(error_code=error.code)
             self._fail(error, request_id)
         except ClientCancelled:
-            pass
+            outcome = "cancelled"
         except ConnectionError:
-            pass                      # same widening as handle_one_request, same reason
+            outcome = "disconnected"
         except Exception as error:
+            outcome = "failed"
             self.log_error("request failed: %s", error)
             try:
                 self._fail(APIError(500, "The colibri engine failed to process the request.",
                                     None, "engine_error", "server_error"), request_id)
             except OSError:
                 pass
+        finally:
+            _request_activity_context.id = None
+            _request_activity_context.update = None
+            if self._activity is not None:
+                with self.server.activity_lock:
+                    row, cancel = self.server.activity_active.pop(request_id)
+                    if cancel.is_set():
+                        outcome = "cancelled"
+                    row.update(stage=outcome, elapsed_s=round(time.monotonic() - row["started"], 3))
+                    row["timeline"].append({"stage": outcome, "at_s": row["elapsed_s"]})
+                    self.server.activity_recent.append(row.copy())
+                self._activity = self._activity_cancel = None
 
 
     # ---------------------------------------------------------------- il canale di scoring
@@ -11235,9 +11437,11 @@ class APIHandler(BaseHTTPRequestHandler):
         completion_id = id_prefix + uuid.uuid4().hex
         created = int(time.time())
 
+        self._activity_update(stage="queued", max_output_tokens=maximum)
         with self.server.scheduler.admit(self.client_disconnected, cache_slot, prefer_slot, cache_key) as admission, \
                 contextlib.ExitStack() as stream_cleanup:
             queue_wait, cache_slot = admission
+            self._activity_update(stage="processing", queue_s=round(queue_wait, 3))
             queue_headers = {"x-colibri-queue-wait-ms": str(round(queue_wait * 1000))}
             if compaction:
                 # the conversation ran on a summary of its first messages (context_compaction)
@@ -11326,6 +11530,8 @@ class APIHandler(BaseHTTPRequestHandler):
                     # Its observed stop takes precedence over the raw engine cap.
                     length_finish = "stop"
                 if chat and tools:
+                    self._activity_update(tool_calls=len(calls),
+                                          tool_output_unparsed=not calls and bool(_call_openers(raw_text)))
                     message = {"role": "assistant", "content": content or None, "refusal": None}
                     if reasoning:
                         message["reasoning_content"] = reasoning
@@ -11345,6 +11551,8 @@ class APIHandler(BaseHTTPRequestHandler):
                                "finish_reason": length_finish})
                 reply = {"id": completion_id, "object": object_name, "created": created,
                          "model": self.server.model_id, "choices": [choice], "usage": self.usage(stats)}
+                self._activity_update(**self.usage(stats), finish_reason=choice["finish_reason"],
+                                      **{k: stats[k] for k in ("reused_prompt_tokens", "fresh_prompt_tokens", "prompt_read_s") if k in stats})
                 if compaction:
                     reply["compaction"] = compaction
                 self.send_json(200, reply, request_id, queue_headers)
@@ -11401,6 +11609,8 @@ class APIHandler(BaseHTTPRequestHandler):
                         event(ping)
 
             def emit(text):
+                if text:
+                    self._activity_update(stage="generating")
                 choice = ({"index": 0, "delta": {"content": text}, "logprobs": None,
                            "finish_reason": None} if chat else
                           {"index": 0, "text": text, "logprobs": None, "finish_reason": None})
@@ -11514,6 +11724,9 @@ class APIHandler(BaseHTTPRequestHandler):
                 if calls is None:
                     _content, calls = parse_arch_tool_calls("".join(raw), tools,
                                                             sideband.reply())
+                answer = "".join(raw)
+                self._activity_update(tool_calls=len(calls),
+                                      tool_output_unparsed=not calls and bool(_call_openers(answer)))
                 for i, tc in enumerate(calls):
                     event([{"index": 0, "delta": {"tool_calls": [{"index": i, "id": tc["id"],
                              "type": "function", "function": {"name": tc["function"]["name"],
@@ -11521,7 +11734,7 @@ class APIHandler(BaseHTTPRequestHandler):
                             "logprobs": None, "finish_reason": None}])
                 finish = "tool_calls" if calls else (
                     "length" if stats["length_limited"] and not generation_stopped() else "stop")
-                _tool_trace(request_id, True, finish, stats, calls, "".join(raw),
+                _tool_trace(request_id, True, finish, stats, calls, answer,
                             "".join(traced_reasoning))
             else:
                 if splitter is not None:                   # inkling content/marker splitter
@@ -11560,6 +11773,8 @@ class APIHandler(BaseHTTPRequestHandler):
                             if chat else {"index": 0, "text": "", "logprobs": None,
                                           "finish_reason": finish})
             event([final_choice])
+            self._activity_update(**self.usage(stats), finish_reason=finish,
+                                  **{k: stats[k] for k in ("reused_prompt_tokens", "fresh_prompt_tokens", "prompt_read_s") if k in stats})
             if include_usage:
                 event([], self.usage(stats))
             if connected:
@@ -11572,6 +11787,9 @@ class APIHandler(BaseHTTPRequestHandler):
             # close_connection was already set when the 200 was committed (#597 item 3).
 
     def client_disconnected(self):
+        cancel = getattr(self, "_activity_cancel", None)
+        if cancel is not None and cancel.is_set():
+            return True
         try:
             readable, _, _ = select.select([self.connection], [], [], 0)
             if not readable:

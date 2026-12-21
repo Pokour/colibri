@@ -2201,6 +2201,22 @@ class FakeProcess:
 
 
 class DispatcherTest(unittest.TestCase):
+    def test_prefill_reports_cache_counts_for_the_matching_request(self):
+        def respond(process, frame):
+            request_id = frame.split()[1]
+            process.stdout.feed(b"ACCEPT " + request_id + b" 20\n"
+                                b"PREFILL " + request_id + b" 12 8\n"
+                                b"DATA " + request_id + b" 2\nok\n"
+                                b"DONE " + request_id + b" STAT 1 2.5 0 1.0 20 0\n")
+
+        process = FakeProcess(respond)
+        with patch("openai_server.subprocess.Popen", return_value=process):
+            engine = Engine("qwen36", "model")
+        self.addCleanup(engine.close)
+        stats = engine.generate("hello", 4, 0.7, 0.9, lambda _: None)
+        self.assertEqual(stats["reused_prompt_tokens"], 12)
+        self.assertEqual(stats["fresh_prompt_tokens"], 8)
+
     def test_inkling_audio_request_and_response_transcript_is_byte_exact(self):
         prompt = "<|message_user|><|content_audio_input|><|audio|><|end_message|>"
         payload = prompt.encode("utf-8")
@@ -3711,6 +3727,85 @@ class HTTPTest(unittest.TestCase):
             self.request("/v1/models", key="wrong")
         self.addCleanup(caught.exception.close)
         self.assertEqual(caught.exception.code, 401)
+
+    def test_activity_records_completion_without_prompt(self):
+        body = {"model": "test-model", "messages": [{"role": "user", "content": "private example"}]}
+        with self.request("/v1/chat/completions", body) as response:
+            json.load(response)
+        with self.request("/health") as response:
+            history = json.load(response)["recent_requests"]
+        row = history[-1]
+        self.assertEqual(row["stage"], "completed")
+        self.assertEqual(row["http_status"], 200)
+        self.assertEqual(row["endpoint"], "/v1/chat/completions")
+        self.assertEqual([event["stage"] for event in row["timeline"]],
+                         ["receiving", "preparing", "queued", "processing", "completed"])
+        self.assertIn("prompt_tokens", row)
+        self.assertNotIn("private example", json.dumps(row))
+        with self.assertRaises(HTTPError) as caught:
+            self.request("/v1/requests/" + row["id"] + "/cancel", {})
+        self.addCleanup(caught.exception.close)
+        self.assertEqual(caught.exception.code, 404)
+
+    def test_activity_cancellation_marks_an_active_request(self):
+        request_id = "req_activity_test"
+        cancel = threading.Event()
+        row = {"id": request_id, "stage": "queued", "started": time.monotonic()}
+        with self.server.activity_lock:
+            self.server.activity_active[request_id] = (row, cancel)
+        try:
+            with self.request("/v1/requests/" + request_id + "/cancel", {}) as response:
+                self.assertEqual(response.status, 202)
+                self.assertEqual(json.load(response), {"accepted": True})
+            self.assertTrue(cancel.is_set())
+            with self.request("/health") as response:
+                requests = json.load(response)["requests"]
+            self.assertEqual(next(item for item in requests if item["id"] == request_id)["stage"], "cancelling")
+        finally:
+            with self.server.activity_lock:
+                self.server.activity_active.pop(request_id, None)
+
+    def test_activity_stream_requires_auth_and_delivers_new_requests(self):
+        with self.assertRaises(HTTPError) as caught:
+            self.request("/v1/requests/live", key="wrong")
+        self.addCleanup(caught.exception.close)
+        self.assertEqual(caught.exception.code, 401)
+        with self.request("/v1/requests/live") as stream:
+            self.assertEqual(stream.headers.get_content_type(), "application/x-ndjson")
+            first = json.loads(stream.readline())
+            previous_ids = {row["id"] for row in first["health"]["recent_requests"]}
+            with self.request("/v1/chat/completions", {
+                "model": "test-model", "messages": [{"role": "user", "content": "stream check"}],
+            }) as response:
+                json.load(response)
+            for _ in range(10):
+                update = json.loads(stream.readline())
+                added = [row for row in update["health"]["recent_requests"] if row["id"] not in previous_ids]
+                if added:
+                    break
+            self.assertEqual(len(added), 1)
+            self.assertEqual(added[0]["stage"], "completed")
+
+    def test_capture_is_opt_in_one_shot_and_clearable(self):
+        endpoint = "/v1/requests/capture"
+        def control(name):
+            return urlopen(Request(self.base + endpoint + "/" + name, method="POST",
+                                   headers={"Authorization": "Bearer secret"}), timeout=2)
+        with self.request(endpoint) as response:
+            self.assertIsNone(json.load(response)["capture"])
+        with control("arm") as response:
+            self.assertTrue(json.load(response)["armed"])
+        for content in ("captured message", "later message"):
+            with self.request("/v1/chat/completions", {
+                "model": "test-model", "messages": [{"role": "user", "content": content}],
+            }) as response:
+                json.load(response)
+        with self.request(endpoint) as response:
+            result = json.load(response)
+        self.assertFalse(result["armed"])
+        self.assertEqual(result["capture"]["payload"]["messages"][0]["content"], "captured message")
+        with control("clear") as response:
+            self.assertIsNone(json.load(response)["capture"])
 
     def test_models_report_the_context(self):
         """Agents size their own compaction from the listed context (#1973's limit)."""

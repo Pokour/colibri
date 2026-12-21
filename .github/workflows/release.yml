@@ -245,7 +245,7 @@ jobs:
           cp LICENSE dist/
           # the chat UI (coli web, coli ui) sits next to coli: its page and its server
           mkdir -p dist/ui
-          cp ui/index.html ui/server.py ui/agents.py ui/responses_shim.py ui/web.py ui/models.py ui/docs.py ui/README.md dist/ui/
+          cp ui/index.html ui/server.py ui/agents.py ui/responses_shim.py ui/web.py ui/models.py ui/docs.py ui/runtime.py ui/benchmarks.py ui/opencode_config.py ui/README.md dist/ui/
           cd dist
           if [ "${{ matrix.ext }}" = ".exe" ]; then
             7z a colibri-${TAG}-${{ matrix.name }}.zip *

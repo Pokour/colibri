@@ -6,12 +6,12 @@
 # First run: finds your hardware, recommends a model that fits, builds the
 # engine (with Vulkan or CUDA when a GPU is usable) or fetches a prebuilt one,
 # downloads the model (safe to interrupt: run this again to continue), then
-# opens the chat in your browser. Later runs start colibri straight away.
+# opens the chat in your browser. Interactive launches without options open the UI first.
 #
 # Options go to `coli setup` (c/coli setup --help lists them), for example:
 #   ./start-here.sh --yes                     no questions, take the recommendation
 #   ./start-here.sh --model qwen3-coder-30b   a specific model
-#   ./start-here.sh --reconfigure             choose another model
+#   ./start-here.sh --reconfigure             show the model picker explicitly
 #   ./start-here.sh --no-gpu                  CPU only
 #   ./start-here.sh --backend vulkan          the GPU through Vulkan rather than CUDA
 # Stop: Ctrl+C in this terminal, or `c/coli stop` from another one.
@@ -103,6 +103,9 @@ find_python() {
 
 _python=$(find_python)
 if [ -n "$_python" ]; then
+    if [ "$#" -eq 0 ] && [ -t 0 ] && [ -t 1 ]; then
+        exec "$_python" "$launcher" ui
+    fi
     exec "$_python" "$launcher" setup "$@"
 fi
 

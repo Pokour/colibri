@@ -1486,6 +1486,7 @@ def switch_model(path, force=False, tier=None):
             log = spath("serve.log")
             job.update(state="starting", msg="avvio il nuovo modello")
             proc = launch(argv, cwd, env, log)
+            LIFE["owned_gateway"] = (proc, path, time.monotonic())
             if LIFE["switching"]:
                 LIFE["pid"] = proc.pid
             try:
@@ -1497,6 +1498,7 @@ def switch_model(path, force=False, tier=None):
                     raise
                 job.update(state="starting", msg=str(e)[:400], note="non parte: riavvio il modello di prima")
                 back = launch(serve_argv(old["argv"]), old["cwd"], old["env"], spath("serve-previous.log"))
+                LIFE["owned_gateway"] = (back, _argval(old["argv"], "--model"), time.monotonic())
                 if LIFE["switching"]:
                     LIFE["pid"] = back.pid
                 try:
