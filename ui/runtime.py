@@ -31,7 +31,7 @@ class Runtime:
 
     def status(self):
         cfg = self.setup.load_config() or {}
-        process, _, started = self._process()
+        process, selection, started = self._process()
         running = process is not None and process.poll() is None
         error = self.error
         if process is not None and not running and process.returncode:
@@ -40,11 +40,15 @@ class Runtime:
             "managed": self.managed,
             "owned": running,
             "startup_model": (cfg.get("model") or {}).get("name"),
+            "owned_model_dir": selection if running else None,
+            "saved_context": cfg.get("ctx"),
+            "saved_backend": cfg.get("backend"),
             "elapsed_s": round(time.monotonic() - started) if running else None,
             "error": error,
             "opencode": shutil.which("opencode"),
             "api": self.backend.geturl().rstrip("/") + "/v1",
             "launch_options": dict(self.options),
+            "tuning_controls": {"cpu-threads": self.cpu_limit(), "cpu-affinity": True, "ram": True},
             "startup_policy": "manual",
         }
 
@@ -75,11 +79,17 @@ class Runtime:
                 "requires_restart": True}
 
     @staticmethod
-    def launch_options(options):
+    def cpu_limit():
+        return len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else (os.cpu_count() or 1)
+
+    @classmethod
+    def launch_options(cls, options):
         if not isinstance(options, dict):
             raise ValueError("Invalid launch options.")
         result = {}
-        for name, low, high in (("ctx", 128, 1048576), ("max-queue", 0, 1024), ("queue-timeout", 1, 3600)):
+        for name, low, high in (("ctx", 128, 1048576), ("max-queue", 0, 1024),
+                                ("queue-timeout", 1, 3600), ("ram", 1, 1048576),
+                                ("cpu-threads", 1, cls.cpu_limit())):
             value = options.get(name)
             if value is not None:
                 if type(value) is not int or not low <= value <= high:
@@ -89,6 +99,11 @@ class Runtime:
             if options["gpu"] not in ("auto", "none"):
                 raise ValueError("GPU mode must be automatic or CPU only.")
             result["gpu"] = options["gpu"]
+        affinity = options.get("cpu-affinity")
+        if affinity is not None:
+            if affinity not in ("cores", "unbound"):
+                raise ValueError("CPU affinity must be core-bound or unbound.")
+            result["cpu-affinity"] = affinity
         return result
 
     def stop(self):
@@ -130,7 +145,17 @@ class Runtime:
             command = [self.setup.COLI_SCRIPT, "serve", "--model", selection,
                        "--host", self.backend.hostname, "--port", str(port), "--gpu", "auto", "--auto-tier"]
             env = None
+        if "cpu-threads" in options or "cpu-affinity" in options:
+            env = dict(os.environ) if env is None else env
+            if "cpu-threads" in options:
+                env["OMP_NUM_THREADS"] = str(options["cpu-threads"])
+                env.pop("COLI_OMP_TEAM_AUTO", None)
+            if "cpu-affinity" in options:
+                env["OMP_PROC_BIND"] = "close" if options["cpu-affinity"] == "cores" else "false"
+                env["OMP_PLACES"] = "cores"
         for name, value in options.items():
+            if name in ("cpu-threads", "cpu-affinity"):
+                continue
             flag = "--" + name
             while flag in command:
                 index = command.index(flag)

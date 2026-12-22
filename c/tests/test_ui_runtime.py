@@ -1,10 +1,11 @@
 import sys
+import tempfile
 import threading
 import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 from urllib.parse import urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "ui"))
@@ -37,3 +38,26 @@ class RuntimeOwnershipTest(unittest.TestCase):
             code, _ = self.runtime.action("stop")
         self.assertEqual(code, 409)
         self.child.terminate.assert_not_called()
+
+    def test_tuning_validation_rejects_invalid_thread_count_and_affinity(self):
+        with patch.object(Runtime, "cpu_limit", return_value=6):
+            for options in ({"cpu-threads": 7}, {"cpu-threads": True}, {"cpu-affinity": "invalid"}):
+                with self.subTest(options=options), self.assertRaises(ValueError):
+                    Runtime.launch_options(options)
+
+    def test_tuning_overrides_are_applied_only_to_the_child(self):
+        with tempfile.TemporaryDirectory() as folder:
+            self.models.under_roots = lambda path: path == folder
+            self.runtime.setup.port_free = lambda *_: True
+            self.runtime.setup.setup_home = lambda: folder
+            self.runtime.setup.COLI_SCRIPT = "coli"
+            with patch("runtime.subprocess.Popen") as launch:
+                self.runtime.start(folder, {"cpu-threads": 4, "cpu-affinity": "cores", "ram": 24})
+            command = launch.call_args.args[0]
+            environment = launch.call_args.kwargs["env"]
+            self.assertEqual(command[command.index("--ram") + 1], "24")
+            self.assertNotIn("--cpu-threads", command)
+            self.assertNotIn("--cpu-affinity", command)
+            self.assertEqual(environment["OMP_NUM_THREADS"], "4")
+            self.assertEqual(environment["OMP_PROC_BIND"], "close")
+            self.assertEqual(environment["OMP_PLACES"], "cores")

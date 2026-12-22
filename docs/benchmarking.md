@@ -256,3 +256,32 @@ checks workload/configuration identity, keeps failed and missing cells visible,
 and reports min/median/max across rounds. It distinguishes matched artifacts from
 deployment comparisons with different weight formats. Quality, token-level latency
 and hardware telemetry require separate evidence; no performance ranking is bundled.
+
+## OpenCode request audit
+
+For Qwen3-Coder, install the Python `tokenizers>=0.22,<1` package in the gateway's Python environment and set `COLI_REQUEST_AUDIT_TOKENIZER` to the served checkpoint's `tokenizer.json` when launching a diagnostic gateway. The gateway adds counts to request activity in `/health` and emits a `[request-audit]` JSON line when each audited request ends.
+
+OpenCode sends its session ID in `x-opencode-session`. To record the selected agent, supply `x-opencode-agent` from the caller or set `metadata.agent` on the request. An absent agent is recorded as unknown. Message and tool counts are for individually tokenized rendered fragments. Shared framing and tokenizer boundaries mean those counts need not sum to the full rendered count. Compare the full rendered count with the engine's reported prompt count.
+
+The audit retains the previous rendered token IDs for up to 16 comparison groups in memory and reports the shared-prefix length and divergence metadata. The engine's reused-token count describes an actual cache hit and can differ from the amount shared with the preceding request. The audit logs counts and identifiers without writing prompt or tool-result text.
+
+The section totals use offsets from tokenizing the complete rendered prompt. Tokens spanning section boundaries are counted under `boundary`. The first differing token reports the section and message index on each side when available. Engine `COLI_PREFIX_LOG` also reports aggregate disk rejection counts. Existing engine debug messages can include decoded fragments, so keep those logs private.
+
+## Compact Qwen3-Coder tool rendering
+
+Set `COLI_QWEN_CODER_TOOL_PROFILE` to a JSON file on a diagnostic gateway. Each entry maps an exact tool name and original description to a reviewed shorter description. Optional parameter maps use the same format.
+
+```json
+{
+  "read": {
+    "description": {
+      "Read the contents of a file or directory.": "Read a file or directory."
+    },
+    "parameters": {
+      "path": { "Path of the file to read.": "File path." }
+    }
+  }
+}
+```
+
+Unmatched descriptions render as supplied by the client. The original definitions still drive validation and tool parsing. A profile change can alter the rendered prefix and cause a cold request until matching state is available. Leave the variable unset to use the native rendering.

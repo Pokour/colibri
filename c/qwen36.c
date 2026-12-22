@@ -9838,29 +9838,41 @@ static void q36_disk_save(Model *m, const int *ids, int P) {
 }
 
 static int q36_disk_take(Model *m, const int *ids, int np, int held) {
+    int log = getenv("COLI_PREFIX_LOG") != NULL;
     const char *setting = getenv("COLI_PREFIX_DISK_RESTORE");
-    if (setting && !strcmp(setting, "0")) return 0;
+    if (setting && !strcmp(setting, "0")) {
+        if (log) fprintf(stderr, "[PREFIX] disk restore disabled\n");
+        return 0;
+    }
     int fd = coli_disk_open(), result = 0;
-    if (fd < 0) return 0;
+    if (fd < 0) {
+        if (log) fprintf(stderr, "[PREFIX] disk namespace unavailable\n");
+        return 0;
+    }
     size_t total;
     ColiDiskPrefix rows[256];
     size_t count = coli_disk_scan(fd, rows, 256, &total);
+    size_t scanned = count;
+    int range = 0, mismatch = 0, budget = 0, state = 0, invalid = 0, candidate_prefix = 0;
     while (count) {
         size_t best = 0;
         for (size_t i = 1; i < count; i++) if (rows[i].positions > rows[best].positions) best = i;
         ColiDiskPrefix row = rows[best];
         rows[best] = rows[--count];
         int P = row.positions;
-        if (P >= np || P <= held) continue;
+        if (P >= np || P <= held) { range++; continue; }
         char expected[64];
         coli_disk_name(expected, sizeof expected, ids, P);
-        if (strcmp(row.name, expected)) continue;
+        if (strcmp(row.name, expected)) { mismatch++; continue; }
+        if (!candidate_prefix) candidate_prefix = P;
         double available = compat_mem_available_gb();
-        if (available <= 0 || row.bytes > available * 268435456.0 || row.bytes > coli_disk_limit()) continue;
+        if (available <= 0 || row.bytes > available * 268435456.0 || row.bytes > coli_disk_limit()) {
+            budget++; continue;
+        }
         int *scratch = malloc((size_t)P * sizeof *scratch);
         size_t n, payload;
         ColiSegmentStateSpan *spans = scratch ? q36_disk_spans(m, scratch, P, &n) : NULL;
-        if (!spans) { free(scratch); continue; }
+        if (!spans) { state++; free(scratch); continue; }
         int in = openat(fd, row.name, O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
         FILE *file = in < 0 ? NULL : fdopen(in, "rb");
         if (!file && in >= 0) close(in);
@@ -9874,12 +9886,15 @@ static int q36_disk_take(Model *m, const int *ids, int np, int held) {
                                                q36_disk_check_tokens, (void *)ids, NULL, 0)) {
             (void)futimens(in, NULL);
             result = P;
-        }
+        } else invalid++;
         if (file) fclose(file);
         free(spans); free(scratch);
         if (result) break;
     }
     close(fd);
+    if (log)
+        fprintf(stderr, "[PREFIX] disk lookup: candidates=%zu longest_candidate=%d restored=%d range=%d mismatch=%d budget=%d state=%d unreadable_or_invalid=%d\n",
+                scanned, candidate_prefix, result, range, mismatch, budget, state, invalid);
     if (result) {
         m->kv_len = result;
         kv_prefix_clear(&m->kvp); kv_prefix_record(&m->kvp, ids, 0, result);

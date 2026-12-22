@@ -38,13 +38,27 @@ passes on). That gives anyone who can reach the port those routes, with no key.
   managed. Runtime also shows scheduler counts and active prompt telemetry.
   Closing the terminal that started the standalone UI stops it and its owned gateway.
   Opening an existing UI from another terminal does not transfer ownership.
+- **Performance**: choose a context preset or enter a custom size, and set the GPU mode,
+  CPU thread count, CPU affinity, RAM placement budget, or queue limits. Blank controls
+  inherit the launch defaults. CPU threads are bounded by the CPUs available to the UI
+  process. **Apply and restart** sends these options to the gateway owned by the UI.
+  **Discard pending changes** restores the last launch values. Browser Chat settings
+  such as temperature apply to browser requests separately.
 - **OpenCode baseline**: Settings, Agents shows the executable found on the UI process PATH,
   previews project provider settings, and can run a bounded direct API test or a separate
   OpenCode reply probe. Project patches can be previewed, applied, and restored while the UI
   process retains its undo record. OpenCode profile changes apply in new sessions.
-- **Agent Processes**: select a finished request as a baseline and compare it with another
-  request. The qwen36 engine reports reused and new prompt tokens after an engine rebuild.
-  Requests still show timing and outcomes when an engine does not report prefix metrics.
+- **Requests**: the shared header opens the active request. Browser chat also offers
+  **Inspect request** when the gateway returns its request ID. The list supports status
+  and session or agent filtering. Overview shows the timeline, Prompt shows token
+  attribution when auditing is enabled, Cache shows actual reuse and audited divergence,
+  and Timing shows the phases reported by the gateway. Select a finished request as
+  a baseline to compare it with another. The older `#agent-processes` link still opens
+  this page. On narrow screens, use **Back to requests** to return to the list.
+- **Manual workflow check**: start a selected model in Runtime, check the effective
+  settings, connect OpenCode in Agents, and run its coding test in a disposable project.
+  Open Requests to inspect the cold turn and its follow-ups. Verify the file change
+  and test result independently before comparing cache hits or request timings.
 
 - **Chat**: streaming, the reasoning in its own block (open or closed while it streams, the
   choice kept), Markdown, copy, regenerate and continue, conversations kept in the browser.

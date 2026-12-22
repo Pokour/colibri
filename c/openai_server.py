@@ -2540,10 +2540,13 @@ def _qwen3_coder_extra_keys(fields, handled):
     return "".join(out)
 
 
-def _qwen3_coder_tool_block(tools):
+def _qwen3_coder_tool_block(tools, sections=None):
     """Qwen3-Coder's `# Tools` section: each function as XML, its parameters one by one."""
     out = ["\n\n# Tools\n\nYou have access to the following functions:\n\n<tools>"]
+    if sections is not None:
+        sections.append(("tool_framing", None, out[0]))
     for index, tool in enumerate(tools):
+        start = len(out)
         if not isinstance(tool, dict):
             raise APIError(400, "Each tool must be an object.", f"tools.{index}")
         fn = tool["function"] if isinstance(tool.get("function"), dict) else tool
@@ -2566,9 +2569,58 @@ def _qwen3_coder_tool_block(tools):
         out.append("\n</parameters>")
         out.append(_qwen3_coder_extra_keys(fn, ("type", "name", "description", "parameters")))
         out.append("\n</function>")
+        if sections is not None:
+            sections.append(("tool_definitions", index, "".join(out[start:])))
     out.append("\n</tools>")
     out.append(QWEN3_CODER_TOOL_RULES)
+    if sections is not None:
+        sections.append(("tool_framing", None, "".join(out[-2:])))
     return "".join(out)
+
+
+def _qwen3_coder_compact_tools(tools, profile):
+    """Apply reviewed description substitutions to render-only copies."""
+    if not tools or not profile:
+        return tools
+
+    def substitute(field, replacements):
+        original = field.get("description")
+        replacement = replacements.get(original) if isinstance(original, str) else None
+        return dict(field, description=replacement) if replacement is not None else field
+
+    rendered = []
+    for tool in tools:
+        fn = _tool_function(tool)
+        entry = profile.get(fn.get("name"), {})
+        adjusted = substitute(fn, entry.get("description", {}))
+        schema = fn.get("parameters")
+        props = schema.get("properties") if isinstance(schema, dict) else None
+        if isinstance(props, dict) and entry.get("parameters"):
+            adjusted = dict(adjusted, parameters=dict(schema, properties={
+                name: substitute(field, entry["parameters"].get(name, {}))
+                if isinstance(field, dict) else field for name, field in props.items()
+            }))
+        rendered.append(dict(tool, function=adjusted) if isinstance(tool.get("function"), dict) else adjusted)
+    return rendered
+
+
+def _load_qwen3_coder_tool_profile(path):
+    def replacements_valid(value):
+        return isinstance(value, dict) and all(
+            isinstance(new, str) and new.strip() and len(new) < len(old)
+            for old, new in value.items())
+
+    with open(path, encoding="utf-8") as stream:
+        profile = json.load(stream)
+    if not isinstance(profile, dict) or any(
+        not isinstance(entry, dict) or entry.keys() - {"description", "parameters"}
+        or not replacements_valid(entry.get("description", {}))
+        or not isinstance(entry.get("parameters", {}), dict)
+        or not all(replacements_valid(value) for value in entry.get("parameters", {}).values())
+        for entry in profile.values()
+    ):
+        raise ValueError("Invalid Qwen3-Coder compact tool profile.")
+    return profile
 
 
 FLINT_ESCAPES = (("\x00", ""), ("<think>", ""), ("</think>", ""),
@@ -3224,7 +3276,7 @@ def render_chat_lfm3(messages, enable_thinking=True, tools=None, tool_choice=Non
     return "".join(parts)
 
 
-def render_chat_qwen3_coder(messages, tools=None, tool_choice=None, add_generation_prompt=True):
+def render_chat_qwen3_coder(messages, tools=None, tool_choice=None, add_generation_prompt=True, *, sections=None):
     """Qwen3-Coder's chat_template (qwen3_moe), byte for byte: ChatML with a newline after
     every <|im_end|>, no thinking at all, the system turn carrying the client's system text
     and then the XML `# Tools` block (with the template's own system line when the client
@@ -3240,6 +3292,11 @@ def render_chat_qwen3_coder(messages, tools=None, tool_choice=None, add_generati
     if tools is not None and not isinstance(tools, list):
         raise APIError(400, "`tools` must be an array.", "tools")
     parts = []
+    def emit(text, section="framing", index=None):
+        parts.append(text)
+        if sections is not None:
+            sections.append((section, index, text))
+
     first = messages[0]
     start = 0
     system = None
@@ -3248,15 +3305,17 @@ def render_chat_qwen3_coder(messages, tools=None, tool_choice=None, add_generati
         system = content_text(raw, "messages.0.content") if raw is not None else ""
         start = 1
     if system is not None:
-        parts.append("<|im_start|>system\n" + system)
+        emit("<|im_start|>system\n")
+        emit(system, "instructions", 0)
     elif tools:
-        parts.append("<|im_start|>system\n" + QWEN3_CODER_SYSTEM)
+        emit("<|im_start|>system\n")
+        emit(QWEN3_CODER_SYSTEM, "instructions")
     if tools:
-        parts.append(_qwen3_coder_tool_block(tools))
+        parts.append(_qwen3_coder_tool_block(tools, sections))
         if tool_choice == "required":
-            parts.append(TOOL_CHOICE_REQUIRED_INSTRUCTION)
+            emit(TOOL_CHOICE_REQUIRED_INSTRUCTION, "tool_framing")
     if system is not None or tools:
-        parts.append("<|im_end|>\n")
+        emit("<|im_end|>\n")
     loop = messages[start:]
     for offset, message in enumerate(loop):
         index = start + offset
@@ -3274,12 +3333,13 @@ def render_chat_qwen3_coder(messages, tools=None, tool_choice=None, add_generati
             raise APIError(400, "`tool_calls` must be an array.", f"messages.{index}.tool_calls")
         if not add_generation_prompt and role == "assistant" and not calls and \
                 offset == len(loop) - 1:
-            parts.append(f"<|im_start|>assistant\n{text}")     # continued, still open
+            emit("<|im_start|>assistant\n")
+            emit(text, "assistant", index)     # continued, still open
             continue
         if calls:
-            parts.append("<|im_start|>assistant")
+            emit("<|im_start|>assistant")
             if text.strip():
-                parts.append("\n" + text.strip() + "\n")
+                emit("\n" + text.strip() + "\n", "assistant", index)
             # The template puts a blank line between the text and the first call, but the
             # model does not always write one: Qwen3-Coder-30B-A3B often ends its text with a
             # single newline and opens <tool_call> straight after. The reply's content keeps
@@ -3307,25 +3367,29 @@ def render_chat_qwen3_coder(messages, tools=None, tool_choice=None, add_generati
                     raise APIError(400, "`function.arguments` must be a JSON object.",
                                    f"{where}.function.arguments")
                 lead = "" if position == 0 and single else "\n"
-                parts.append(f"{lead}<tool_call>\n<function={fn['name']}>\n")
+                emit(f"{lead}<tool_call>\n<function={fn['name']}>\n", "tool_calls", index)
                 for key, value in args.items():
                     shown = (json.dumps(value, ensure_ascii=False)
                              if isinstance(value, (dict, list, tuple)) else _jinja_string(value))
-                    parts.append(f"<parameter={key}>\n{shown}\n</parameter>\n")
-                parts.append("</function>\n</tool_call>")
-            parts.append("<|im_end|>\n")
+                    emit(f"<parameter={key}>\n{shown}\n</parameter>\n", "tool_calls", index)
+                emit("</function>\n</tool_call>", "tool_calls", index)
+            emit("<|im_end|>\n")
         elif role == "tool":
             previous = loop[offset - 1] if offset > 0 else None
             if isinstance(previous, dict) and previous.get("role") != "tool":
-                parts.append("<|im_start|>user\n")
-            parts.append(f"<tool_response>\n{text}\n</tool_response>\n")
+                emit("<|im_start|>user\n")
+            emit("<tool_response>\n")
+            emit(text, "tool_results", index)
+            emit("\n</tool_response>\n")
             following = loop[offset + 1] if offset + 1 < len(loop) else None
             if following is None or (isinstance(following, dict) and following.get("role") != "tool"):
-                parts.append("<|im_end|>\n")
+                emit("<|im_end|>\n")
         else:
-            parts.append(f"<|im_start|>{role}\n{text}<|im_end|>\n")
+            emit(f"<|im_start|>{role}\n")
+            emit(text, "instructions" if role == "system" else role, index)
+            emit("<|im_end|>\n")
     if add_generation_prompt:
-        parts.append("<|im_start|>assistant\n")
+        emit("<|im_start|>assistant\n")
     return "".join(parts)
 
 
@@ -9084,6 +9148,7 @@ class Engine:
                             live = self.live.get(fields[1])
                             if live is not None:
                                 live["prefill_ms"] = prefill_ms
+                                live["prefill_ended_at"] = time.monotonic()
                         with self.pending_lock:
                             entry = self.pending.get(fields[1])
                         if entry is not None and entry.activity_update is not None:
@@ -9101,6 +9166,8 @@ class Engine:
                     with self.pending_lock:
                         entry = self.pending.pop(request_id, None)
                     if entry is not None:
+                        if entry.activity_update is not None and live.get("prefill_ended_at") is not None:
+                            entry.activity_update(generation_s=round(time.monotonic() - live["prefill_ended_at"], 3))
                         # The turn is over, so a fault recorded mid-turn is delivered now
                         # rather than when it was found, which would have freed the
                         # admission while the engine was still generating.
@@ -9723,6 +9790,16 @@ class APIServer(ThreadingHTTPServer):
         self.activity_lock = threading.Lock()
         self.activity_active = {}
         self.activity_recent = collections.deque(maxlen=50)
+        self.request_audit_previous = collections.OrderedDict()
+        self.request_audit_tokenizer = None
+        tool_profile = os.environ.get("COLI_QWEN_CODER_TOOL_PROFILE")
+        self.qwen3_coder_tool_profile = _load_qwen3_coder_tool_profile(tool_profile) if tool_profile else None
+        audit_tokenizer = os.environ.get("COLI_REQUEST_AUDIT_TOKENIZER")
+        if audit_tokenizer:
+            from tokenizers import Tokenizer
+            self.request_audit_tokenizer = Tokenizer.from_file(audit_tokenizer)
+            if not callable(getattr(self.request_audit_tokenizer, "encode", None)):
+                raise RuntimeError("Request auditing requires Python tokenizers >=0.22,<1.")
         self.activity_capture_until = 0
         self.activity_capture_scope = "any"
         self.activity_capture = None
@@ -10538,6 +10615,84 @@ class APIHandler(BaseHTTPRequestHandler):
                            completion_tokens=turn["tokens"], engine_stage=turn["state"])
         return {"requests": active, "recent_requests": recent, "live": live}
 
+    def _audit_rendered_chat(self, body, messages, tools, prompt, add_generation_prompt=True):
+        tokenizer = getattr(self.server, "request_audit_tokenizer", None)
+        row = getattr(self, "_activity", None)
+        if tokenizer is None or row is None or row["client"] != "OpenCode" or chat_flavor() != "qwen3_coder":
+            return
+        started = time.monotonic()
+        metadata = body.get("metadata")
+        metadata = metadata if isinstance(metadata, dict) else {}
+
+        def identity(field):
+            value = (metadata.get(field) or self.headers.get(f"x-opencode-{field}")
+                     or self.headers.get(f"x-{field}-id"))
+            return value[:128] if isinstance(value, str) else None
+
+        def encode(text):
+            return tokenizer.encode(text, add_special_tokens=False).ids
+
+        session, agent = identity("session"), identity("agent")
+        encoded = tokenizer.encode(prompt, add_special_tokens=False)
+        ids = encoded.ids
+        sections = []
+        rendered = render_chat_qwen3_coder(messages, tools, body.get("tool_choice"),
+                                           add_generation_prompt, sections=sections)
+        attribution = collections.Counter()
+        token_sections = []
+        if rendered == prompt:
+            from bisect import bisect_right
+            ends, labels = [], []
+            end = 0
+            for section, index, fragment in sections:
+                if not fragment:
+                    continue
+                end += len(fragment)
+                ends.append(end)
+                labels.append((section, index))
+            for start, end in encoded.offsets:
+                i = bisect_right(ends, start)
+                label = (labels[i] if i < len(ends) and start < end <= ends[i]
+                         else ("boundary", None))
+                token_sections.append(label)
+                attribution[label[0]] += 1
+        message_counts = [
+            {"index": i, "role": message["role"],
+             "tokens": len(encode(render_chat_qwen3_coder([message], add_generation_prompt=False)))}
+            for i, message in enumerate(messages)
+        ]
+        schema_counts = []
+        if body.get("tool_choice") != "none":
+            for i, tool in enumerate(tools or ()):
+                block = _qwen3_coder_tool_block([tool])
+                schema = block[block.index("<function>"):block.rindex("</tools>")].rstrip()
+                schema_counts.append({"index": i, "name": _tool_function(tool).get("name"),
+                                      "tokens": len(encode(schema))})
+        key = (row["model"], session, agent)
+        with self.server.activity_lock:
+            previous = self.server.request_audit_previous.pop(key, None)
+            self.server.request_audit_previous[key] = (row["id"], ids, token_sections)
+            while len(self.server.request_audit_previous) > 16:
+                self.server.request_audit_previous.popitem(last=False)
+        common = None
+        if previous is not None:
+            common = next((i for i, (a, b) in enumerate(zip(previous[1], ids)) if a != b),
+                          min(len(previous[1]), len(ids)))
+        divergence = None
+        if previous is not None and common < min(len(previous[1]), len(ids)):
+            divergence = {"token_index": common,
+                          "previous_section": previous[2][common] if previous[2] else None,
+                          "current_section": token_sections[common] if token_sections else None}
+        self._activity_update(request_audit={
+            "session": session, "agent": agent, "model": row["model"],
+            "rendered_tokens": len(ids), "standalone_message_tokens": message_counts,
+            "standalone_schema_tokens": schema_counts, "previous_request": previous[0] if previous else None,
+            "previous_rendered_tokens": len(previous[1]) if previous else None,
+            "section_tokens": dict(attribution) if token_sections else None,
+            "prefix_divergence": divergence, "shared_prefix_tokens": common, "prefix_scope": "session" if session else "model",
+            "audit_ms": round((time.monotonic() - started) * 1000, 3),
+        })
+
     def _stream_request_activity(self):
         """Send metadata snapshots over one authenticated, close-delimited connection."""
         self.send_response(200)
@@ -10717,6 +10872,13 @@ class APIHandler(BaseHTTPRequestHandler):
                     row.update(stage=outcome, elapsed_s=round(time.monotonic() - row["started"], 3))
                     row["timeline"].append({"stage": outcome, "at_s": row["elapsed_s"]})
                     self.server.activity_recent.append(row.copy())
+                if "request_audit" in row:
+                    fields = ("id", "stage", "prompt_tokens", "fresh_prompt_tokens", "reused_prompt_tokens",
+                              "cache_source", "cache_restore_ms", "queue_s", "prefill_ms",
+                              "generation_s", "first_output_s",
+                              "elapsed_s", "tool_calls", "tool_output_unparsed", "request_audit")
+                    print("[request-audit] " + json.dumps({k: row[k] for k in fields if k in row}),
+                          file=sys.stderr, flush=True)
                 self._activity = self._activity_cancel = None
 
 
@@ -11965,6 +12127,10 @@ class APIHandler(BaseHTTPRequestHandler):
         done, summary = (self.server.compactions.find(keys[:len(conversation)]) if compact
                          else (0, None))
         report = None
+        render_tools = tools
+        if chat_flavor() == "qwen3_coder" and tool_choice != "none":
+            render_tools = _qwen3_coder_compact_tools(
+                tools, getattr(self.server, "qwen3_coder_tool_profile", None))
         for attempt in range(4):
             view = messages if summary is None else with_summary(lead, summary) + conversation[done:]
             if summary is not None:
@@ -11973,12 +12139,16 @@ class APIHandler(BaseHTTPRequestHandler):
             expanded, image = self.expand_images(view)
             add_generation_prompt = resolve_generation_prompt(expanded, body)
             prompt = render_chat_for_arch(expanded, enable_thinking, reasoning_effort,
-                                          tools, tool_choice, audio_out=audio_clips,
+                                          render_tools, tool_choice, audio_out=audio_clips,
                                           add_generation_prompt=add_generation_prompt,
                                           preserve_thinking=preserve_thinking)
             exceeded = self._context_pressure(body, prompt) if compact and attempt == 0 else None
             if exceeded is None:
                 try:
+                    try:
+                        self._audit_rendered_chat(body, expanded, render_tools, prompt, add_generation_prompt)
+                    except (APIError, ValueError, TypeError, KeyError) as audit_error:
+                        self._activity_update(request_audit_error=type(audit_error).__name__)
                     self.generation(body, prompt, request_id, True, tools, tool_choice,
                                     enable_thinking=enable_thinking,
                                     add_generation_prompt=add_generation_prompt,
