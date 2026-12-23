@@ -16,6 +16,7 @@ import shutil
 import signal
 import stat
 import socket
+import statistics
 import subprocess
 import sys
 import threading
@@ -350,7 +351,7 @@ class GenerationScheduler:
     def snapshot(self):
         with self.condition:
             return {"active": self.active, "queued": len(self.queue),
-                    "capacity": self.capacity,
+                    "capacity": self.capacity, "max_active": self.max_active,
                     "max_queue": self.max_queue, "queue_timeout_seconds": self.queue_timeout,
                     "admitted": self.admitted, "completed": self.completed, "failed": self.failed,
                     "rejected": self.rejected, "timed_out": self.timed_out,
@@ -9005,6 +9006,7 @@ class Engine:
                         except APIError as error:
                             self._record_fault(entry, error)
                             continue
+                    first_data = False
                     with self.live_lock:
                         lv = self.live.get(request_id)
                         if lv is not None:
@@ -9014,6 +9016,9 @@ class Engine:
                             lv["recent"].append(t)
                             if lv["first"] is None:
                                 lv["first"] = t
+                                first_data = True
+                    if first_data and entry.activity_update is not None:
+                        entry.activity_update(stage="generating")
                     entry.events.put(("data", data if record is None else (data, record)))
                 elif kind == "TOOL" and len(fields) == 3:
                     # Opaque, request-scoped structured output. K3 emits an
@@ -9118,7 +9123,7 @@ class Engine:
                                                      "recent": collections.deque(maxlen=32),
                                                      "forwards0": self.hits_live_seq}
                         if entry.activity_update is not None:
-                            entry.activity_update(prompt_tokens=prompt_tokens)
+                            entry.activity_update(prompt_tokens=prompt_tokens, engine_event="accept")
                         entry.events.put(("accept", {"prompt_tokens": prompt_tokens}))
                 elif kind == "PREFILL" and len(fields) in (4, 6):
                     if fields[2].isdigit() and fields[3].isdigit():
@@ -9134,10 +9139,11 @@ class Engine:
                             live = self.live.get(fields[1])
                             if live is not None:
                                 live.update(metrics)
+                                live["prefill_started_at"] = time.monotonic()
                         with self.pending_lock:
                             entry = self.pending.get(fields[1])
                         if entry is not None and entry.activity_update is not None:
-                            entry.activity_update(**metrics)
+                            entry.activity_update(engine_event="prefill", **metrics)
                 elif kind == "PREFILL_END" and len(fields) == 3:
                     try:
                         prefill_ms = float(fields[2])
@@ -9152,7 +9158,7 @@ class Engine:
                         with self.pending_lock:
                             entry = self.pending.get(fields[1])
                         if entry is not None and entry.activity_update is not None:
-                            entry.activity_update(prefill_ms=prefill_ms)
+                            entry.activity_update(prefill_ms=prefill_ms, engine_event="prefill_end")
                 elif kind == "DONE" and len(fields) >= 7:
                     request_id = fields[1]
                     stats = self._stats(fields[2:])
@@ -9166,8 +9172,14 @@ class Engine:
                     with self.pending_lock:
                         entry = self.pending.pop(request_id, None)
                     if entry is not None:
-                        if entry.activity_update is not None and live.get("prefill_ended_at") is not None:
-                            entry.activity_update(generation_s=round(time.monotonic() - live["prefill_ended_at"], 3))
+                        if entry.activity_update is not None:
+                            metrics = {k: stats[k] for k in ("prompt_read_s", "prompt_tokens",
+                                                              "completion_tokens", "tokens_per_second") if k in stats}
+                            if live.get("prefill_ended_at") is not None:
+                                metrics["generation_s"] = round(time.monotonic() - live["prefill_ended_at"], 3)
+                            elif live.get("first") is not None:
+                                metrics["generation_s"] = round(max(0, time.time() - live["first"]), 3)
+                            entry.activity_update(**metrics)
                         # The turn is over, so a fault recorded mid-turn is delivered now
                         # rather than when it was found, which would have freed the
                         # admission while the engine was still generating.
@@ -9251,6 +9263,7 @@ class Engine:
         now = time.time()
         out = []
         with self.live_lock:
+            monotonic_now = time.monotonic()
             for lv in self.live.values():
                 first, last, n, r = lv["first"], lv["last"], lv["tokens"], list(lv["recent"])
                 avg = (n - 1) / (last - first) if first and n > 1 and last > first else 0.0
@@ -9262,6 +9275,8 @@ class Engine:
                             **{k: lv[k] for k in ("activity_id", "reused_prompt_tokens", "fresh_prompt_tokens",
                                                   "cache_source", "cache_restore_ms")
                                if lv.get(k) is not None},
+                            **({"prefill_elapsed_s": round(monotonic_now - lv["prefill_started_at"], 3)}
+                               if not first and "prefill_started_at" in lv and "prefill_ended_at" not in lv else {}),
                             "elapsed_s": round(now - lv["started"], 3),
                             "read_s": round((first or now) - lv["started"], 3),
                             "prompt_tokens": lv["prompt_tokens"], "tokens": n,
@@ -10548,9 +10563,11 @@ class APIHandler(BaseHTTPRequestHandler):
             capture = self.server.activity_capture
             if capture and capture["expires"] <= now:
                 self.server.activity_capture = capture = None
+            show_rendered = parse_qs(urlsplit(self.path).query).get("view") == ["rendered"]
+            hidden = {"expires"} if show_rendered else {"expires", "rendered_prompt", "rendered_format", "rendered_oversize"}
             result = {"armed": self.server.activity_capture_until > now,
                       "scope": self.server.activity_capture_scope,
-                      "capture": {k: v for k, v in capture.items() if k != "expires"} if capture else None}
+                      "capture": {k: v for k, v in capture.items() if k not in hidden} if capture else None}
         self.send_json(200, result, request_id)
 
     def _capture_next_request(self, body, request_id):
@@ -10596,6 +10613,23 @@ class APIHandler(BaseHTTPRequestHandler):
         timer.daemon = True
         timer.start()
 
+    def _record_prompt_submission(self, request_id, prompt, cache_slot, maximum, queue_wait):
+        self._activity_update(stage="processing", queue_s=round(queue_wait, 3),
+                              cache_slot=cache_slot, max_output_tokens=maximum,
+                              context_limit=self.server.context_limit)
+        with self.server.activity_lock:
+            capture = self.server.activity_capture
+            if not capture or capture["id"] != request_id or capture["expires"] <= time.monotonic():
+                return
+            # Match the text engine's wire format, including raw decimal token IDs.
+            is_ids = isinstance(prompt, list)
+            rendered = " ".join(map(str, prompt)) if is_ids else prompt
+            oversized = (len(rendered) > 131072 or
+                         len(rendered.encode("utf-8")) > 131072)
+            capture.update(rendered_prompt=None if oversized else rendered,
+                           rendered_format="token_ids" if is_ids else "text",
+                           rendered_oversize=oversized)
+
     def _request_activity(self):
         engine = self.server.engine
         with self.server.activity_lock:
@@ -10605,15 +10639,31 @@ class APIHandler(BaseHTTPRequestHandler):
                 for row, _ in self.server.activity_active.values()
             ]
             recent = list(self.server.activity_recent)
+            stored = self.server.activity_capture
+            capture = {"armed": self.server.activity_capture_until > now}
+            if stored and stored["expires"] > now:
+                capture.update(id=stored["id"], rendered=stored.get("rendered_prompt") is not None)
         live = engine.live_snapshot() if hasattr(engine, "live_snapshot") else []
         by_id = {row["id"]: row for row in active}
         for turn in live:
             row = by_id.get(turn.get("activity_id"))
             if row is not None:
-                row.update({key: turn[key] for key in ("prompt_tokens", "read_s", "tok_s_now",
-                                                       "reused_prompt_tokens", "fresh_prompt_tokens") if key in turn},
+                row.update({key: turn[key] for key in ("prompt_tokens", "read_s", "tok_s_now", "prefill_elapsed_s",
+                                                       "reused_prompt_tokens", "fresh_prompt_tokens",
+                                                       "cache_source", "cache_restore_ms") if key in turn},
                            completion_tokens=turn["tokens"], engine_stage=turn["state"])
-        return {"requests": active, "recent_requests": recent, "live": live}
+        return {"requests": active, "recent_requests": recent, "live": live, "prompt_capture": capture}
+
+    def _request_identity(self, body):
+        metadata = body.get("metadata")
+        metadata = metadata if isinstance(metadata, dict) else {}
+        identity = {}
+        for field in ("session", "agent"):
+            value = (metadata.get(field) or self.headers.get(f"x-opencode-{field}")
+                     or self.headers.get(f"x-{field}-id"))
+            if isinstance(value, str) and value:
+                identity[field] = value[:128]
+        return identity
 
     def _audit_rendered_chat(self, body, messages, tools, prompt, add_generation_prompt=True):
         tokenizer = getattr(self.server, "request_audit_tokenizer", None)
@@ -10621,18 +10671,12 @@ class APIHandler(BaseHTTPRequestHandler):
         if tokenizer is None or row is None or row["client"] != "OpenCode" or chat_flavor() != "qwen3_coder":
             return
         started = time.monotonic()
-        metadata = body.get("metadata")
-        metadata = metadata if isinstance(metadata, dict) else {}
-
-        def identity(field):
-            value = (metadata.get(field) or self.headers.get(f"x-opencode-{field}")
-                     or self.headers.get(f"x-{field}-id"))
-            return value[:128] if isinstance(value, str) else None
+        identity = APIHandler._request_identity(self, body)
+        session, agent = identity.get("session"), identity.get("agent")
 
         def encode(text):
             return tokenizer.encode(text, add_special_tokens=False).ids
 
-        session, agent = identity("session"), identity("agent")
         encoded = tokenizer.encode(prompt, add_special_tokens=False)
         ids = encoded.ids
         sections = []
@@ -10710,7 +10754,8 @@ class APIHandler(BaseHTTPRequestHandler):
                 snapshot = self._request_activity()
                 scheduler = self.server.scheduler.snapshot()
                 snapshot.update(status="ok" if engine_alive(engine) and not self.server.scheduler.paused
-                                else "engine_unavailable", scheduler=scheduler)
+                                else "engine_unavailable", scheduler=scheduler,
+                                kv_slots=self.server.kv_slots, context_tokens=self.server.context_limit)
                 profile = {"seq": getattr(engine, "profile_seq", 0),
                            "turns": list(getattr(engine, "profile", ()) or ())[-10:]}
                 frame = json.dumps({"health": snapshot, "profile": profile}, separators=(",", ":"))
@@ -10738,18 +10783,74 @@ class APIHandler(BaseHTTPRequestHandler):
         with self.server.activity_lock:
             self.server.activity_active[request_id] = (activity, self._activity_cancel)
 
+    @staticmethod
+    def _request_duration_estimate(row, recent, elapsed, cache_resolved):
+        # Estimate remaining engine work at ACCEPT or after the prefix lookup.
+        # The result includes elapsed intake/queue time and a historical decode tail.
+        key = "fresh_prompt_tokens" if cache_resolved else "prompt_tokens"
+        size = row.get(key)
+        if size is None:
+            return None
+        predictions = []
+        for sample in reversed(recent):
+            if sample["stage"] != "completed" or sample["model"] != row["model"]:
+                continue
+            if (sample.get("endpoint") != row.get("endpoint")
+                    or sample.get("execution_slots") != row.get("execution_slots")
+                    or sample.get("concurrent_requests") != row.get("concurrent_requests")):
+                continue
+            other = sample.get(key)
+            if other is None or (size == 0 and other != 0) or not size / 2 <= other <= size * 2:
+                continue
+            if cache_resolved:
+                prefill_ms = sample.get("prefill_ms")
+                generation = sample.get("generation_s")
+                if (prefill_ms is None or generation is None
+                        or sample.get("cache_source") != row.get("cache_source")):
+                    continue
+                prompt_s = prefill_ms / 1000
+            else:
+                prompt_s = sample.get("prompt_read_s")
+                if prompt_s is None:
+                    continue
+                generation = max(0, sample["elapsed_s"] - (sample.get("engine_accepted_s") or 0) - prompt_s)
+            predictions.append(prompt_s * (size / other if other else 1) + generation)
+            if len(predictions) == 7:
+                break
+        if not predictions:
+            return None
+        return {"total_s": round(elapsed + statistics.median(predictions), 3),
+                "samples": len(predictions), "basis": "fresh" if cache_resolved else "input"}
+
     def _update_activity_row(self, activity, **fields):
         if activity is not None:
+            engine_event = fields.pop("engine_event", None)
+            first_streamed_text = fields.pop("first_streamed_text", False)
+            scheduler = self.server.scheduler.snapshot() if engine_event in ("accept", "prefill") else None
             with self.server.activity_lock:
                 if activity["stage"] == "cancelling":
                     fields.pop("stage", None)
                 stage = fields.get("stage")
+                elapsed = time.monotonic() - activity["started"]
                 if stage and stage != activity["stage"]:
-                    elapsed = round(time.monotonic() - activity["started"], 3)
-                    activity["timeline"].append({"stage": stage, "at_s": elapsed})
-                    if stage == "generating":
-                        activity.setdefault("first_output_s", elapsed)
+                    activity["timeline"].append({"stage": stage, "at_s": round(elapsed, 3)})
+                if engine_event in ("prefill", "prefill_end"):
+                    activity["timeline"].append({"stage": engine_event, "at_s": round(elapsed, 3)})
+                if first_streamed_text:
+                    activity.setdefault("first_output_s", round(elapsed, 3))
                 activity.update(fields)
+                if scheduler is not None:
+                    activity.update(execution_slots=scheduler["max_active"],
+                                    concurrent_requests=scheduler["active"])
+                    if engine_event == "accept":
+                        activity["engine_accepted_s"] = round(elapsed, 3)
+                    else:
+                        activity["prefill_started_s"] = round(elapsed, 3)
+                    estimate = self._request_duration_estimate(
+                        activity, self.server.activity_recent, elapsed, engine_event == "prefill")
+                    if estimate is not None:
+                        activity.setdefault("initial_duration_estimate", estimate)
+                        activity["duration_estimate"] = estimate
 
     def do_POST(self):
         request_id = "req_" + uuid.uuid4().hex
@@ -10815,6 +10916,9 @@ class APIHandler(BaseHTTPRequestHandler):
                 return
             self._activity_update(stage="preparing")
             if self._activity is not None and isinstance(body, dict):
+                identity = self._request_identity(body)
+                if identity:
+                    self._activity_update(request_identity=identity)
                 self._capture_next_request(body, request_id)
             # A client written for Jev sends "jev-latest": on that route the
             # served model answers whatever name was asked for.
@@ -11675,7 +11779,7 @@ class APIHandler(BaseHTTPRequestHandler):
         with self.server.scheduler.admit(self.client_disconnected, cache_slot, prefer_slot, cache_key) as admission, \
                 contextlib.ExitStack() as stream_cleanup:
             queue_wait, cache_slot = admission
-            self._activity_update(stage="processing", queue_s=round(queue_wait, 3))
+            self._record_prompt_submission(request_id, prompt, cache_slot, maximum, queue_wait)
             queue_headers = {"x-colibri-queue-wait-ms": str(round(queue_wait * 1000))}
             if compaction:
                 # the conversation ran on a summary of its first messages (context_compaction)
@@ -11844,8 +11948,8 @@ class APIHandler(BaseHTTPRequestHandler):
                         event(ping)
 
             def emit(text):
-                if text:
-                    self._activity_update(stage="generating")
+                if text and self._activity is not None and "first_output_s" not in self._activity:
+                    self._activity_update(stage="generating", first_streamed_text=True)
                 choice = ({"index": 0, "delta": {"content": text}, "logprobs": None,
                            "finish_reason": None} if chat else
                           {"index": 0, "text": text, "logprobs": None, "finish_reason": None})
@@ -12498,9 +12602,11 @@ class APIHandler(BaseHTTPRequestHandler):
             reason = "tool_calls" if calls else ("length" if stats["length_limited"] else "stop")
             return content, self.ANTHROPIC_STOP[reason], None
 
+        self._activity_update(stage="queued", max_output_tokens=maximum)
         with self.server.scheduler.admit(self.client_disconnected, cache_slot, prefer_slot, cache_key) as admission, \
                 contextlib.ExitStack() as stream_cleanup:
             queue_wait, cache_slot = admission
+            self._record_prompt_submission(request_id, prompt, cache_slot, maximum, queue_wait)
             queue_headers = {"x-colibri-queue-wait-ms": str(round(queue_wait * 1000))}
             if not stream:
                 output = []
@@ -12523,6 +12629,8 @@ class APIHandler(BaseHTTPRequestHandler):
                 sideband.finish()
                 content, stop_reason, stop_sequence = blocks_and_stop(
                     "".join(output), stats, sideband.reply(), stop_filter.matched)
+                self._activity_update(**self.usage(stats), finish_reason=stop_reason,
+                                      tool_calls=sum(block["type"] == "tool_use" for block in content))
                 self.send_json(200, {
                     "id": message_id, "type": "message", "role": "assistant",
                     "model": self.server.model_id, "content": content,
@@ -12606,6 +12714,8 @@ class APIHandler(BaseHTTPRequestHandler):
                     stream_state["text_started"] = True
                     send_event("content_block_start", {"type": "content_block_start",
                         "index": text_index, "content_block": {"type": "text", "text": ""}})
+                if chunk and self._activity is not None and "first_output_s" not in self._activity:
+                    self._activity_update(stage="generating", first_streamed_text=True)
                 send_event("content_block_delta", {"type": "content_block_delta",
                     "index": text_index, "delta": {"type": "text_delta", "text": chunk}})
 
@@ -12652,7 +12762,7 @@ class APIHandler(BaseHTTPRequestHandler):
             channels = chat_channels(stop_filter.feed)   # Muse Spark's messages first
             stats = self.server.generate(
                 prompt, maximum, temperature, top_p, (channels.feed if channels else stop_filter.feed), cache_slot,
-                lambda: not connected[0], grammar=grammar, stopped=generation_stopped,
+                lambda: not connected[0] or self.client_disconnected(), grammar=grammar, stopped=generation_stopped,
                 **({"on_tool": sideband.feed} if sideband.enabled else {}),
                 **({"image": image} if image is not None else {}))
             if channels:
@@ -12672,6 +12782,8 @@ class APIHandler(BaseHTTPRequestHandler):
 
             content, stop_reason, stop_sequence = blocks_and_stop(
                 "".join(raw), stats, sideband.reply(), stop_filter.matched)
+            self._activity_update(**self.usage(stats), finish_reason=stop_reason,
+                                  tool_calls=sum(block["type"] == "tool_use" for block in content))
             index = text_index + 1 if stream_state["text_started"] else 1
             for block in content:
                 if block["type"] != "tool_use":

@@ -30,6 +30,8 @@ class ConcurrencyTest(unittest.TestCase):
     def test_one_at_a_time_over_four_slots(self):
         sch = srv.GenerationScheduler(max_queue=8, queue_timeout=30, capacity=4)
         sch.set_concurrency(1)
+        self.assertEqual(sch.snapshot()["capacity"], 4)
+        self.assertEqual(sch.snapshot()["max_active"], 1)
         running, most, slots, lock = [0], [0], [], threading.Lock()
 
         def one():
@@ -66,6 +68,49 @@ class ConcurrencyTest(unittest.TestCase):
         release.set()
         for t in th:
             t.join(10)
+
+    def test_estimates_match_execution_capacity_and_admission_load(self):
+        row = {"model": "coder", "endpoint": "/v1/chat/completions",
+               "prompt_tokens": 2000, "fresh_prompt_tokens": 500,
+               "execution_slots": 2, "concurrent_requests": 2, "cache_source": "disk"}
+        sample = dict(row, stage="completed", prefill_ms=10000, generation_s=3,
+                      prompt_read_s=11, elapsed_s=16, engine_accepted_s=2)
+        estimate = srv.APIHandler._request_duration_estimate
+        self.assertIsNone(estimate(row, [dict(sample, execution_slots=1)], 4, False))
+        self.assertIsNone(estimate(row, [dict(sample, concurrent_requests=1)], 4, True))
+        self.assertIsNone(estimate(row, [dict(sample, cache_source="cold")], 4, True))
+        self.assertEqual(estimate(row, [sample], 4, True),
+                         {"total_s": 17, "samples": 1, "basis": "fresh"})
+
+    def test_two_slots_queue_and_cancel_only_the_third_request(self):
+        scheduler = srv.GenerationScheduler(max_queue=8, queue_timeout=5, capacity=2)
+        cancellation = threading.Event()
+        cancelled = threading.Event()
+
+        def queued():
+            try:
+                with scheduler.admit(cancelled=cancellation.is_set):
+                    pass
+            except srv.ClientCancelled:
+                cancelled.set()
+
+        with scheduler.admit() as (_, first), scheduler.admit() as (_, second):
+            self.assertNotEqual(first, second)
+            self.assertEqual(scheduler.snapshot()["max_active"], 2)
+            waiter = threading.Thread(target=queued)
+            waiter.start()
+            try:
+                until = time.monotonic() + 2
+                while not scheduler.snapshot()["queued"] and time.monotonic() < until:
+                    time.sleep(0.01)
+                self.assertEqual(scheduler.snapshot()["queued"], 1)
+            finally:
+                cancellation.set()
+                waiter.join(3)
+            self.assertTrue(cancelled.is_set())
+            self.assertEqual(scheduler.snapshot()["queued"], 0)
+            self.assertEqual(scheduler.snapshot()["active"], 2)
+        self.assertEqual(scheduler.snapshot()["active"], 0)
 
 
 class ServeWiringTest(unittest.TestCase):

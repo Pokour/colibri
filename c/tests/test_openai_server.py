@@ -3778,8 +3778,11 @@ class HTTPTest(unittest.TestCase):
             self.assertEqual(stream.headers.get_content_type(), "application/x-ndjson")
             first = json.loads(stream.readline())
             previous_ids = {row["id"] for row in first["health"]["recent_requests"]}
+            self.assertEqual(first["health"]["kv_slots"], 2)
+            self.assertIn("context_tokens", first["health"])
             with self.request("/v1/chat/completions", {
                 "model": "test-model", "messages": [{"role": "user", "content": "stream check"}],
+                "metadata": {"session": "session-check", "agent": "local-edit"},
             }) as response:
                 json.load(response)
             for _ in range(10):
@@ -3789,6 +3792,8 @@ class HTTPTest(unittest.TestCase):
                     break
             self.assertEqual(len(added), 1)
             self.assertEqual(added[0]["stage"], "completed")
+            self.assertEqual(added[0]["request_identity"], {"session": "session-check", "agent": "local-edit"})
+            self.assertNotIn("first_output_s", added[0])  # this request was not streamed
 
     def test_capture_is_opt_in_one_shot_and_clearable(self):
         endpoint = "/v1/requests/capture"
@@ -3808,6 +3813,16 @@ class HTTPTest(unittest.TestCase):
             result = json.load(response)
         self.assertFalse(result["armed"])
         self.assertEqual(result["capture"]["payload"]["messages"][0]["content"], "captured message")
+        self.assertNotIn("rendered_prompt", result["capture"])
+        with self.request(endpoint + "?view=rendered") as response:
+            rendered = json.load(response)["capture"]
+        self.assertEqual(rendered["id"], result["capture"]["id"])
+        self.assertEqual(rendered["rendered_format"], "text")
+        self.assertIn("captured message", rendered["rendered_prompt"])
+        self.assertNotIn("later message", rendered["rendered_prompt"])
+        with self.request("/health") as response:
+            health = json.load(response)
+        self.assertNotIn("captured message", json.dumps(health))
         with control("clear") as response:
             self.assertIsNone(json.load(response)["capture"])
 

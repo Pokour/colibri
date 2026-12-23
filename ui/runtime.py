@@ -48,7 +48,7 @@ class Runtime:
             "opencode": shutil.which("opencode"),
             "api": self.backend.geturl().rstrip("/") + "/v1",
             "launch_options": dict(self.options),
-            "tuning_controls": {"cpu-threads": self.cpu_limit(), "cpu-affinity": True, "ram": True},
+            "tuning_controls": {"cpu-threads": self.cpu_limit(), "cpu-affinity": True, "ram": True, "kv-slots": True},
             "startup_policy": "manual",
         }
 
@@ -88,7 +88,7 @@ class Runtime:
             raise ValueError("Invalid launch options.")
         result = {}
         for name, low, high in (("ctx", 128, 1048576), ("max-queue", 0, 1024),
-                                ("queue-timeout", 1, 3600), ("ram", 1, 1048576),
+                                ("queue-timeout", 1, 3600), ("ram", 1, 1048576), ("kv-slots", 1, 16),
                                 ("cpu-threads", 1, cls.cpu_limit())):
             value = options.get(name)
             if value is not None:
@@ -125,6 +125,16 @@ class Runtime:
             self.models.LIFE.pop("owned_gateway")
         self.child = None
 
+    def validate_slots(self, selection, options):
+        if "kv-slots" not in options:
+            return
+        from family_registry import family_by_id
+
+        family, _, _ = self.models.family_of(selection)
+        limit = min(16, family_by_id(family).limits.max_kv_slots)
+        if options["kv-slots"] > limit:
+            raise ValueError(f"This model supports at most {limit} request slot(s).")
+
     def start(self, selection, options):
         cfg = self.setup.load_config() or {}
         port = self.backend.port or 80
@@ -133,6 +143,7 @@ class Runtime:
         selection = os.path.realpath(selection)
         if not self.models.under_roots(selection) or not os.path.isdir(selection):
             raise ValueError("Select a model from the local model catalog.")
+        self.validate_slots(selection, options)
         if not self.setup.port_free(self.backend.hostname, port):
             raise ValueError("The backend port is occupied. This UI only controls its own gateway.")
         if (cfg.get("model_dir") and selection == os.path.realpath(cfg["model_dir"])
@@ -185,6 +196,8 @@ class Runtime:
             process, selected, _ = self._process()
             if name == "start" and process is not None and process.poll() is None:
                 return 200, self.status()
+            if name == "restart" and selected:
+                self.validate_slots(selected, options)
             if name in ("stop", "restart"):
                 self.stop()
             if name in ("start", "restart"):

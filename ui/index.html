@@ -334,19 +334,60 @@ code.inl{font-family:var(--mono);font-size:.86em;padding:2px 6px;border-radius:6
 .agent-timeline li{display:flex;gap:10px;align-items:center}
 .agent-timeline li time{margin-left:auto;font-variant-numeric:tabular-nums}
 .agent-timeline li::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--accent)}
-.engine-cards{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:16px;align-items:start}
-.engine-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}
-.engine-metrics>div{border:1px solid var(--line);border-radius:10px;padding:10px;min-width:0}
-.engine-metrics small{display:block;color:var(--ink-muted)}
-.engine-metrics strong{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.engine-prefill{margin:12px 0;padding:12px;border:1px solid var(--line);border-radius:10px}
+.engine-prefill .row{flex-wrap:wrap}
+.active-request{container-type:inline-size;padding:10px 12px;margin:8px 0}
+.active-request-head{gap:6px 10px}
+.active-request-meta{flex:1 1 9rem;min-width:0;overflow-wrap:anywhere}
+.active-request-grid{display:grid;gap:8px;margin-top:8px;align-items:start}
+.active-request-grid>*{min-width:0;margin:0;padding:8px 10px}
+.active-request-prompt{container:request-prompt/inline-size;border:1px solid var(--line);border-radius:8px}
+.active-request-prompt .prompt-metrics{grid-template-columns:minmax(0,1fr);column-gap:14px}
+.active-request-prompt .prompt-metrics>div{display:flex;align-items:baseline;justify-content:space-between;gap:4px 8px;flex-wrap:wrap}
+.active-request-prompt .prompt-metrics dd{margin:0;text-align:end;font-size:.85em}
+.active-request-prompt .engine-cache{display:grid;align-items:center;gap:4px 8px}
+.active-request .active-request-prompt .engine-cache progress{margin:0}
+@container request-prompt (min-width:240px){
+  .active-request-prompt .prompt-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .active-request-prompt .prompt-metrics>div:last-child{grid-column:1/-1}
+  .active-request-prompt .engine-cache{grid-template-columns:minmax(0,3fr) minmax(32px,1fr)}
+}
+.active-generation{background:var(--accent-tint);border-radius:8px}
+.generation-numbers,.generation-plots{display:grid;gap:8px}
+.generation-numbers{margin:0;grid-template-columns:repeat(3,minmax(0,1fr))}
+.generation-numbers dt,.prompt-metrics dt{color:var(--ink-muted);font-size:.8em}
+.generation-numbers dd{margin:3px 0;font-size:clamp(1rem,1.6vw,1.35rem);font-weight:650;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.generation-plots{margin-top:6px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.generation-plot{min-width:0;margin:0;padding:5px 6px;border:1px solid var(--line);border-radius:6px}
+.generation-plot canvas{display:block;width:100%;height:48px}
+.generation-plot figcaption{display:flex;justify-content:space-between;gap:2px 6px;flex-wrap:wrap;font-size:.8em}
+.generation-plot small{display:block;color:var(--ink-muted)}
+.prompt-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(76px,100%),1fr));gap:5px 8px;margin:6px 0}
+.prompt-metrics dd{margin:2px 0 0;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.active-request .prompt-phases{margin:0 0 6px;gap:4px}
+.active-request .prompt-phases .badge{font-size:.74em}
+.active-request .engine-cache{line-height:1.25}
+.active-request .engine-cache progress{display:block;height:5px;margin-top:3px}
+@container (min-width:640px){
+  .active-request-grid{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)}
+  .active-request-grid>.engine-prefill{grid-column:1/-1}
+}
+@container (min-width:960px){
+  .active-request-grid{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,.8fr)}
+  .active-request-grid>.engine-prefill{grid-column:auto}
+}
+@container (max-width:320px){
+  .generation-plots{grid-template-columns:minmax(0,1fr)}
+}
+.prompt-phases{list-style:none;padding:0;display:flex;gap:6px;flex-wrap:wrap}
+.prompt-phases [aria-current="step"]{border-color:var(--accent)}
+.prompt-prefill progress{width:100%;height:6px;accent-color:var(--accent)}
+.engine-prefill p{margin:6px 0 0;overflow-wrap:anywhere}
+.agent-queue-row{padding-block:8px;border-block-start:1px solid var(--line);flex-wrap:wrap}
+#agentCapturedPrompt{white-space:pre-wrap;overflow-wrap:anywhere;max-height:24rem;overflow:auto}
 .engine-cache progress{width:100%;height:8px;accent-color:var(--accent)}
-.engine-phases{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 0;padding:0;list-style:none}
-.engine-phases [aria-current="step"]{border-color:var(--accent)}
-.engine-queue{margin:0;padding-left:20px}
 .engine-warning{border-left:3px solid var(--plum);padding-left:10px}
-.engine-speed{display:block;width:100%;height:50px}
 #agentLiveActions[hidden]{display:none}
-@media(max-width:760px){.engine-cards{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:760px){.agent-workspace{grid-template-columns:1fr}.agent-overview{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 /* monitor */
@@ -642,7 +683,6 @@ a.cite{display:inline-grid;place-items:center;min-width:17px;height:17px;padding
 .thread{padding-inline:var(--workspace-gutter)}
 .top .runtime-status{min-width:0;flex-shrink:1}
 .agent-workspace{grid-template-columns:minmax(240px, .8fr) minmax(0, 1.6fr);gap:clamp(12px,2vw,24px)}
-.engine-cards{align-items:stretch}
 .agent-request__pick{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center}
 .agent-request__pick small{grid-column:1/-1}
 .settings-layout{gap:clamp(14px,2vw,28px)}
@@ -876,7 +916,7 @@ a.cite{display:inline-grid;place-items:center;min-width:17px;height:17px;padding
     <!-- =================== AGENT PROCESSES -->
     <section class="view" id="view-agent-processes"><div class="page__body"><div class="wrap">
       <div class="card form">
-        <h2 class="h2">Requests</h2>
+        <h2 class="h2">Agent Monitor</h2>
         <div class="row">
           <span id="agentProcessStatus" class="sub" role="status">Checking gateway…</span>
           <span id="agentFeedStatus" class="badge" role="status">Connecting</span>
@@ -893,10 +933,17 @@ a.cite{display:inline-grid;place-items:center;min-width:17px;height:17px;padding
         <div id="agentRequestAction" class="sub" role="status"></div>
       </div>
       <div class="card form">
-        <div class="row"><h2 class="h2">Requests</h2><span class="spacer"></span>
+        <div class="row"><h2 class="h2">Running requests</h2><span class="spacer"></span><span id="agentLastUpdated" class="sub"></span></div>
+        <div class="row"><button class="sbtn" id="agentArmCapture">Capture next prompt</button>
+          <span class="sub" id="agentArmStatus" role="status"></span></div>
+        <div id="agentProcessLive">Waiting for gateway data.</div>
+        <div id="agentEngineQueue" hidden></div>
+      </div>
+      <div class="card form">
+        <div class="row"><h2 class="h2">Request history</h2><span class="spacer"></span>
           <label>Show <select class="select" id="agentRequestFilter">
-            <option value="all">All requests</option><option value="active">Active and queued</option>
-            <option value="recent">Recent</option><option value="failed">Failed or cancelled</option>
+            <option value="recent">Recent</option><option value="all">All requests</option>
+            <option value="active">Active and queued</option><option value="failed">Failed or cancelled</option>
           </select></label>
         </div>
         <label class="field"><span>Filter by session or agent</span><input class="input" id="agentIdentityFilter" type="search"></label>
@@ -912,30 +959,23 @@ a.cite{display:inline-grid;place-items:center;min-width:17px;height:17px;padding
               <button class="sbtn" data-section="timing" aria-pressed="false">Timing</button>
             </div>
             <div id="agentRequestDetailBody" class="sub">Select a request to inspect its timeline.</div>
+            <div id="agentPromptCapture" hidden>
+              <a class="sbtn" href="#st-diagnostics">Capture next request</a>
+              <button class="sbtn" id="agentReadCapture">Open captured prompt</button>
+              <label>View <select class="select" id="agentCaptureView">
+                <option value="rendered">Engine input</option><option value="incoming">Incoming request JSON</option>
+              </select></label>
+              <p class="sub" id="agentCaptureStatus" role="status"></p>
+              <pre id="agentCapturedPrompt" class="settings-output" hidden></pre>
+            </div>
+            <div id="agentTimingTools" hidden>
             <div class="row"><button class="sbtn" id="agentCompareBase" disabled>Use as baseline</button>
               <button class="sbtn" id="agentCompareSelected" disabled>Compare selected</button></div>
             <div id="agentCompareResult" class="sub" role="status"></div>
+            <details><summary>Recent profiled turns</summary><div id="agentProcessHistory" class="kv"></div></details>
+            </div>
           </div>
         </div>
-      </div>
-      <div class="engine-cards">
-        <div class="card form">
-          <div class="row"><h2 class="h2">Live engine activity</h2><span class="spacer"></span><span id="agentLastUpdated" class="sub"></span></div>
-          <div id="agentProcessLive">Waiting for gateway data.</div>
-          <div class="row" id="agentLiveActions" hidden>
-            <button class="sbtn" id="agentLiveInspect">Inspect</button>
-            <button class="sbtn" id="agentLiveCancel">Cancel request</button>
-          </div>
-          <div id="agentEngineQueue" hidden></div>
-        </div>
-        <div class="card form">
-          <h2 class="h2">Latest completed request</h2>
-          <div id="agentLatestCompleted" class="sub">No completed request yet.</div>
-        </div>
-      </div>
-      <div class="card form">
-        <h2 class="h2">Recent profiled turns</h2>
-        <div id="agentProcessHistory" class="kv"></div>
       </div>
     </div></div></section>
 
@@ -1046,6 +1086,7 @@ a.cite{display:inline-grid;place-items:center;min-width:17px;height:17px;padding
             <label class="field"><span>CPU threads</span><input class="input" type="number" min="1" step="1" id="runtimeThreads" placeholder="Model default"></label>
             <label class="field"><span>CPU affinity</span><select class="select" id="runtimeAffinity"><option value="">Model default</option><option value="cores">Bind to cores</option><option value="unbound">Unbound</option></select></label>
             <label class="field"><span>RAM placement budget (GB)</span><input class="input" type="number" min="1" max="1048576" step="1" id="runtimeRam" placeholder="Automatic"></label>
+            <label class="field"><span>Request slots</span><input class="input" type="number" min="1" max="16" step="1" id="runtimeSlots" placeholder="Model default"></label>
             <label class="field"><span>Maximum queued requests</span><input class="input" type="number" min="0" max="1024" id="runtimeQueue"></label>
             <label class="field"><span>Queue timeout in seconds</span><input class="input" type="number" min="1" max="3600" id="runtimeQueueTimeout"></label>
           </div>
@@ -2325,7 +2366,8 @@ function liveTurn(h){if(h.live)return h.live[0]||null;if(!OWN||!busy)return null
   return {state:OWN.first?'writing':'reading',elapsed_s:(now-OWN.started)/1000,read_s:((OWN.first||now)-OWN.started)/1000,prompt_tokens:null,tokens:OWN.tokens,forwards:0,tok_s:w>.5&&OWN.tokens>1?(OWN.tokens-1)/w:0,tok_s_now:w>.5&&OWN.tokens>1?(OWN.tokens-1)/w:0}}
 const setT=(sel,t)=>{const e=$(sel);if(e.textContent!==t)e.textContent=t};
 
-let agentProcessTimer, agentProcessPending=false, agentCancellingId, selectedAgentRequest;
+let agentProcessTimer, agentProcessPending=false, selectedAgentRequest;
+const agentCancelling=new Set();
 let agentProcessSnapshot;
 let agentSelectedRow, agentComparisonBase, requestSection='overview';
 function renderGlobalRuntime(health){
@@ -2354,75 +2396,203 @@ setInterval(refreshGlobalRuntime,4000);
 refreshGlobalRuntime();
 
 let agentFeedController, agentLegacyGateway=false;
-let agentLiveRequestId, agentLastFrame, engineSamples=[], engineSampleKey, engineSampleTime;
+let agentLastFrame, agentCaptureRequest, agentCapturedData, agentCaptureTimer, agentCaptureStatus;
+let agentFeedStale=false;
+const generationSamples=new Map();
 function processMetric(value, suffix=''){
   return Number.isFinite(value)?(suffix?fmt(value)+suffix:nf(value)):'—';
 }
-function renderEngineActivity(health,active,recent,stages,requestStage){
-  const live=health.live||[];
-  const executing=active.filter(row=>['processing','generating','cancelling'].includes(row.stage));
-  const row=executing.find(item=>item.id===selectedAgentRequest)||
-    executing.find(item=>live.some(turn=>turn.activity_id===item.id))||executing[0];
-  const turn=row?live.find(item=>item.activity_id===row.id):live[0];
-  agentLiveRequestId=row?.id;
-  $('#agentLiveActions').hidden=!agentLiveRequestId;
-  $('#agentLiveCancel').disabled=!agentLiveRequestId||row.stage==='cancelling'||agentCancellingId===row?.id;
-  const queued=active.filter(item=>item.stage==='queued');
-  const waiting=health.scheduler?.queued||0;
-  $('#agentEngineQueue').hidden=!queued.length&&!waiting;
-  $('#agentEngineQueue').innerHTML='<h3>Queued · '+esc(queued.length||waiting)+'</h3>'+
-    (queued.length?'<ul class="engine-queue">'+queued.slice(0,6).map(item=>
-      '<li>'+esc(item.client)+' · '+esc(item.model)+' · '+processMetric(item.elapsed_s,'s')+' waiting</li>'
-    ).join('')+'</ul>':'<p class="sub">Waiting for an execution slot.</p>');
-  const card=$('#agentProcessLive');
-  if(!row&&!turn){
-    engineSampleKey=null;engineSamples=[];
-    card.textContent=health.status==='engine_unavailable'?'Engine unavailable.':
-      health.scheduler?.active?'Waiting for the engine to report progress.':'Idle · waiting for a request.';
-  }else{
-    const stage=row?requestStage(row):turn.state==='writing'?'generating':turn.state==='reading'?'reading':'processing';
-    const generating=stage==='generating';
-    const input=turn?.prompt_tokens??row?.prompt_tokens;
-    const reused=turn?.reused_prompt_tokens??row?.reused_prompt_tokens;
-    const fresh=turn?.fresh_prompt_tokens??row?.fresh_prompt_tokens;
-    const output=turn?.tokens??row?.completion_tokens;
-    const cacheKnown=Number.isFinite(input)&&input>0&&Number.isFinite(reused)&&reused>=0&&reused<=input;
-    const metrics=[['Input tokens',input,''],['Reused prefix',reused,''],['Fresh tokens',fresh,''],
-      ['Prompt read',turn?.read_s??row?.read_s,'s'],['Output tokens',output,''],
-      generating?['Current rate',turn?.tok_s_now??row?.tok_s_now,' tok/s']:['Queue wait',row?.queue_s,'s']];
-    const phases=[['receiving','Received'],['queued','Queued'],['reading','Reading prompt'],['generating','Generating'],['completed','Finished']];
-    const step=stage==='processing'?'reading':stage;
-    const sampleKey=row?.id||turn?.activity_id||'legacy';
-    if(sampleKey!==engineSampleKey){engineSamples=[];engineSampleTime=null;engineSampleKey=sampleKey}
-    if(generating&&Number.isFinite(turn?.tok_s_now)&&turn.elapsed_s!==engineSampleTime){
-      engineSamples.push(turn.tok_s_now);if(engineSamples.length>30)engineSamples.shift();
-      engineSampleTime=turn.elapsed_s;
-    }
-    const title=esc(row?.client||'Unknown client')+(row?.model?' · '+esc(row.model):'');
-    card.innerHTML='<div class="row"><b>'+title+'</b><span class="badge badge--info">'+esc(stages[stage]||stage)+'</span></div>'+
-      '<p class="sub">'+processMetric(row?.elapsed_s??turn?.elapsed_s,'s')+' elapsed'+
-      (executing.length>1?' · '+nf(executing.length-1)+' other active':'')+'</p>'+
-      '<div class="engine-metrics">'+metrics.map(([label,value,unit])=>'<div><small>'+label+'</small><strong>'+
-        processMetric(value,unit)+'</strong></div>').join('')+'</div>'+
-      (cacheKnown?'<label class="engine-cache"><small>'+nf(reused)+' of '+nf(input)+' input tokens reused</small>'+
-        '<progress max="'+input+'" value="'+reused+'" aria-label="Share of input tokens reused"></progress></label>':'')+
-      (row?.cache_source?'<p class="sub">Cache: '+esc(row.cache_source)+
-        ' · Restore: '+processMetric(row.cache_restore_ms,' ms')+
-        (cacheKnown?' · '+processMetric(100*reused/input,'%')+' reused':'')+'</p>':'')+
-      (generating?'<p class="sub">First text: '+processMetric(row?.first_output_s,'s')+' · Average generation: '+
-        processMetric(turn?.tok_s,' tok/s')+'</p>':'')+
-      (generating&&engineSamples.length>1?'<svg class="engine-speed" viewBox="0 0 104 48" preserveAspectRatio="none" role="img" aria-label="Recent generation speed">'+
-        sparkPath(engineSamples,'var(--accent)')+'</svg>':'')+
-      '<ol class="engine-phases" aria-label="Request stages">'+phases.map(([key,label])=>
-        '<li class="badge badge--plain"'+(key===step?' aria-current="step"':'')+'>'+label+'</li>').join('')+'</ol>';
+function engineFirstOutput(row){
+  return row.prompt_read_s??(row.engine_stage==='writing'?row.read_s:undefined);
+}
+function renderPrefixReuse(row){
+  const total=row?.prompt_tokens;
+  const reused=row?.reused_prompt_tokens;
+  if(!Number.isFinite(reused))return '<p class="sub">The engine has not reported prefix reuse for this request.</p>';
+  if(!Number.isFinite(total)||total<=0||reused<0||reused>total)return '';
+  const source={cold:'Cold',slot:'Active slot',ram:'RAM',disk:'Disk'}[row.cache_source];
+  return '<div class="engine-cache"><small>'+nf(reused)+' of '+nf(total)+' input tokens reused ('+
+    processMetric(100*reused/total,'%')+')'+(source?' · '+source:'')+
+    (reused>0&&Number.isFinite(row.cache_restore_ms)?' · Restore '+processMetric(row.cache_restore_ms,' ms'):'')+
+    '</small><progress max="'+total+'" value="'+reused+'" aria-label="Share of input tokens reused"></progress></div>';
+}
+function renderRequestTiming(row,stage,compact=false){
+  if(!row||['receiving','queued','preparing'].includes(stage))return '';
+  const estimate=row.duration_estimate;
+  const total=estimate?.total_s;
+  const elapsed=row.elapsed_s;
+  const completed=stage==='completed';
+  const running=['processing','reading','generating','cancelling'].includes(stage);
+  let comparison='';
+  if(Number.isFinite(total)&&Number.isFinite(elapsed)){
+    const difference=elapsed-total;
+    if(completed)comparison='Actual '+processMetric(elapsed,'s')+' · '+
+      (Math.abs(difference)<0.05?'On estimate':processMetric(Math.abs(difference),'s')+
+        (difference>0?' over estimate':' under estimate'));
+    else if(running)comparison=difference<0?'About '+Math.ceil(-difference)+'s remaining':
+      processMetric(difference,'s')+' past estimate';
   }
-  const last=recent.find(item=>item.stage==='completed');
-  $('#agentLatestCompleted').innerHTML=last?'<p><b>'+esc(last.client)+' · '+esc(last.model)+'</b></p>'+
-    '<p>First text '+processMetric(last.first_output_s,'s')+' · Total '+processMetric(last.elapsed_s,'s')+
-    ' · Reused '+processMetric(last.reused_prompt_tokens)+' tokens</p><p>Finish: '+esc(last.finish_reason||'—')+
-    ' · Parsed tool calls: '+processMetric(last.tool_calls)+'</p>'+
-    (last.tool_output_unparsed?'<p class="engine-warning">The model returned possible tool-call syntax as text. No tool call was parsed.</p>':''):
-    'No completed request yet.';
+  if(!running&&!completed)return '';
+  const largest=Object.entries(row.request_audit?.section_tokens||{}).sort((a,b)=>b[1]-a[1]).slice(0,3);
+  const prefill=Number.isFinite(row.prefill_ms)?processMetric(row.prefill_ms/1000,'s')+' actual prefill':
+    Number.isFinite(row.prefill_elapsed_s)?processMetric(row.prefill_elapsed_s,'s')+' in prefill':'';
+  if(compact){
+    const prefillTime=Number.isFinite(row.prefill_ms)?row.prefill_ms/1000:row.prefill_elapsed_s;
+    const timings=[['Elapsed',elapsed],['Estimated total',total],['Queue wait',row.queue_s],
+      [Number.isFinite(row.prefill_ms)?'Prefill time':'Prefill elapsed',prefillTime],
+      ['Engine first output',engineFirstOutput(row)],['First streamed text',row.first_output_s]];
+    return '<section class="engine-prefill" aria-label="Request timing"><strong>'+
+      (comparison||'Estimate unavailable')+'</strong><dl class="prompt-metrics">'+timings.map(([label,value])=>
+        '<div><dt>'+label+'</dt><dd>'+processMetric(value,'s')+'</dd></div>').join('')+'</dl>'+
+      (estimate?'<small class="sub">'+nf(estimate.samples)+(estimate.samples===1?' comparable request':' comparable requests')+'</small>':'')+'</section>';
+  }
+  return '<section class="engine-prefill"><div class="row"><b>Request timing</b><span class="spacer"></span><strong>'+
+    comparison+'</strong></div><p class="sub">'+
+    (Number.isFinite(total)?'Estimated total '+processMetric(total,'s')+' · '+estimate.samples+
+      (estimate.samples===1?' comparable request':' comparable requests'):
+      'Total estimate unavailable until comparable timings are available.')+
+    (prefill?' · '+prefill:'')+'</p>'+
+    (row.initial_duration_estimate&&row.initial_duration_estimate.total_s!==total?
+      '<p class="sub">Initial estimate '+processMetric(row.initial_duration_estimate.total_s,'s')+' · Updated after prefix lookup</p>':'')+
+    (largest.length?'<p class="sub">Largest prompt sections · '+largest.map(([name,tokens])=>
+      esc(name.replaceAll('_',' '))+' '+nf(tokens)).join(' · ')+'</p>':'')+'</section>';
+}
+function sampleGeneration(row,turn){
+  if(turn?.state!=='writing'||!Number.isFinite(turn.tokens)||turn.tokens<1||!Number.isFinite(turn.elapsed_s))return;
+  let samples=generationSamples.get(row.id)||[];
+  const last=samples.at(-1);
+  if(last&&(turn.elapsed_s<last.time||turn.tokens<last.tokens))samples=[];
+  else if(last&&turn.elapsed_s-last.time<0.75)return;
+  samples.push({time:turn.elapsed_s,tokens:turn.tokens,rate:turn.tokens>1?turn.tok_s_now:undefined});
+  while(samples.length>90||samples[0].time<turn.elapsed_s-60)samples.shift();
+  generationSamples.set(row.id,samples);
+}
+function renderGeneration(row,turn,stage){
+  const count=turn?.tokens??row.completion_tokens;
+  const limit=row.max_output_tokens;
+  const recentRate=count>1?(turn?.tok_s_now??row.tok_s_now):undefined;
+  const averageRate=count>1?turn?.tok_s:undefined;
+  const samples=generationSamples.get(row.id)||[];
+  const duration=samples.length>1?samples.at(-1).time-samples[0].time:0;
+  const chart=(key,label,unit)=>{
+    const values=samples.map(sample=>sample[key]).filter(Number.isFinite);
+    if(values.length<2)return '';
+    const ceiling=Math.max(1,Math.ceil(Math.max(...values)));
+    return '<figure class="generation-plot"><figcaption><b>'+label+'</b><span>0–'+nf(ceiling)+unit+
+      '</span></figcaption><canvas width="640" height="152" role="img" aria-label="'+label+
+      ' over the last '+Math.round(duration)+' seconds" data-generation-request="'+esc(row.id)+
+      '" data-generation-series="'+key+'" data-generation-ceiling="'+ceiling+'"></canvas>'+
+      '<small>Last '+Math.round(duration)+'s</small></figure>';
+  };
+  const plots=chart('tokens','Output tokens','')+chart('rate','Decode rate',' tok/s');
+  return '<section class="active-generation" aria-label="Generation"><dl class="generation-numbers">'+
+    '<div><dt>Generated tokens</dt><dd>'+processMetric(count)+
+    (Number.isFinite(limit)?' <small class="sub">/ '+nf(limit)+' max</small>':'')+'</dd></div>'+
+    '<div><dt>Recent speed</dt><dd>'+processMetric(recentRate,' tok/s')+'</dd></div>'+
+    '<div><dt>Average speed</dt><dd>'+processMetric(averageRate,' tok/s')+'</dd></div></dl>'+
+    (plots?'<div class="generation-plots">'+plots+'</div>':'<p class="sub">'+
+      (stage==='generating'?'Collecting generation samples.':'Charts start when the engine begins emitting tokens.')+'</p>')+
+    '</section>';
+}
+function drawGenerationPlots(container){
+  const style=getComputedStyle(container);
+  for(const canvas of container.querySelectorAll('canvas[data-generation-series]')){
+    const {generationRequest,generationSeries,generationCeiling}=canvas.dataset;
+    const samples=generationSamples.get(generationRequest)||[];
+    const points=samples.filter(sample=>Number.isFinite(sample[generationSeries]));
+    const ctx=canvas.getContext('2d');
+    if(!ctx||points.length<2)continue;
+    const {width,height}=canvas;
+    const bottom=height-5, start=samples[0].time, duration=samples.at(-1).time-start;
+    ctx.clearRect(0,0,width,height);
+    ctx.strokeStyle=style.getPropertyValue('--line').trim();
+    ctx.lineWidth=2;
+    ctx.beginPath();
+    for(const y of [5,height/2,bottom]){ctx.moveTo(0,y);ctx.lineTo(width,y)}
+    ctx.stroke();
+    ctx.strokeStyle=style.getPropertyValue(generationSeries==='tokens'?'--accent':'--plum').trim();
+    ctx.lineWidth=4;
+    ctx.beginPath();
+    for(const [i,point] of points.entries()){
+      const x=4+(width-8)*(point.time-start)/duration;
+      const y=bottom-(height-10)*point[generationSeries]/Number(generationCeiling);
+      if(i)ctx.lineTo(x,y);else ctx.moveTo(x,y);
+    }
+    ctx.stroke();
+  }
+}
+function renderPromptMetrics(row,stage){
+  const waiting=stage==='processing'&&!Number.isFinite(row.engine_accepted_s)&&!row.engine_stage;
+  const reading=stage==='processing'||stage==='reading';
+  const prefill=Number.isFinite(row.prefill_elapsed_s);
+  const input=stage==='generating'||Number.isFinite(row.prefill_ms)?'decode':
+    prefill?'prefill':waiting?'submit':'prepare';
+  const phases=[['submit','Engine intake'],['prepare','Prompt setup'],
+    ['prefill','Prefill'],['decode','Generation']];
+  const rate=row.fresh_prompt_tokens>0&&row.prefill_ms>0?1000*row.fresh_prompt_tokens/row.prefill_ms:null;
+  const metrics=[
+    ['Input tokens',processMetric(row.prompt_tokens)],
+    ['Fresh tokens',processMetric(row.fresh_prompt_tokens)],
+    ['KV slot',processMetric(row.cache_slot)],
+    ['Context limit',processMetric(row.context_limit)],
+    ['Prefill rate',processMetric(rate,' tok/s')],
+  ];
+  return '<ol class="prompt-phases" aria-label="Engine stages">'+phases.map(([key,label])=>
+    '<li class="badge badge--plain"'+(key===input&&stage!=='cancelling'?' aria-current="step"':'')+'>'+label+'</li>').join('')+
+    (reading&&prefill?'<div class="prompt-prefill"><progress aria-label="Prefill running"></progress></div>':
+      reading&&!waiting&&!Number.isFinite(row.prefill_ms)?'<p class="sub">Waiting for engine prefill telemetry.</p>':'')+
+    '<dl class="prompt-metrics">'+metrics.map(([label,value])=>'<div><dt>'+label+'</dt><dd>'+esc(value)+
+      '</dd></div>').join('')+'</dl>';
+}
+function renderRequestRows(container,html){
+  if(container.dataset.rendered===html)return;
+  const focus=container.contains(document.activeElement)?document.activeElement.dataset:null;
+  container.innerHTML=html;
+  container.dataset.rendered=html;
+  if(focus)[...container.querySelectorAll('button')].find(button=>
+    (focus.agentRequest&&button.dataset.agentRequest===focus.agentRequest)||
+    (focus.cancelRequest&&button.dataset.cancelRequest===focus.cancelRequest)||
+    (focus.agentPrompt&&button.dataset.agentPrompt===focus.agentPrompt)
+  )?.focus({preventScroll:true});
+}
+function renderEngineActivity(health,active,stages,requestStage){
+  const running=active.filter(row=>['processing','generating','cancelling'].includes(row.stage)&&
+    !(row.stage==='cancelling'&&row.timeline?.at(-2)?.stage==='queued'));
+  const queued=active.filter(row=>row.stage==='queued'||(row.stage==='cancelling'&&!running.includes(row)));
+  const runningIds=new Set(running.map(row=>row.id));
+  for(const id of generationSamples.keys())if(!runningIds.has(id))generationSamples.delete(id);
+  const live=new Map((health.live||[]).map(turn=>[turn.activity_id,turn]));
+  const cards=running.map(row=>{
+    const stage=requestStage(row);
+    const turn=live.get(row.id);
+    sampleGeneration(row,turn);
+    const identity=[row.request_identity?.agent??row.request_audit?.agent,row.request_identity?.session??row.request_audit?.session].filter(Boolean).map(esc).join(' · ');
+    return '<article class="engine-prefill active-request"><div class="row active-request-head"><b>'+
+      esc(row.client)+' · '+esc(row.model)+'</b><span class="badge badge--info">'+esc(stages[stage]||stage)+
+      '</span><span class="sub active-request-meta">'+identity+'</span>'+agentRowActions(row)+'</div>'+
+      '<div class="active-request-grid">'+renderGeneration(row,turn,stage)+
+      '<section class="active-request-prompt" aria-label="Prompt and cache">'+renderPromptMetrics(row,stage)+
+      renderPrefixReuse(row)+'</section>'+renderRequestTiming(row,stage,true)+'</div></article>';
+  }).join('');
+  const runningPanel=$('#agentProcessLive');
+  renderRequestRows(runningPanel,cards||(health.status==='engine_unavailable'?'Engine unavailable.':
+    health.scheduler?.active?'Waiting for engine request details.':'Idle · waiting for a request.'));
+  drawGenerationPlots(runningPanel);
+  const queue=$('#agentEngineQueue');
+  const waiting=health.scheduler?.queued||0;
+  queue.hidden=!queued.length&&!waiting;
+  renderRequestRows(queue,'<h3>Queued requests</h3>'+(queued.length?queued.map(row=>{
+    const queuedAt=row.timeline?.findLast(event=>event.stage==='queued')?.at_s;
+    return '<div class="row agent-queue-row"><b>'+esc(row.client)+' · '+esc(row.model)+'</b>'+
+      '<span class="sub">'+(Number.isFinite(queuedAt)?processMetric(Math.max(0,row.elapsed_s-queuedAt),'s')+' waiting':'Waiting')+
+      (row.stage==='cancelling'?' · Cancellation requested':'')+'</span><span class="spacer"></span>'+agentRowActions(row)+'</div>';
+  }).join(''):'<p class="sub">'+nf(waiting)+' waiting for an execution slot.</p>'));
+}
+function agentRowActions(row){
+  return '<button class="sbtn" data-agent-request="'+esc(row.id)+'">Inspect</button>'+
+    '<button class="sbtn" data-agent-prompt="'+esc(row.id)+'">'+(agentCaptureStatus?.id===row.id&&agentCaptureStatus.rendered?'View prompt':'Prompt')+'</button>'+
+    '<button class="sbtn" data-cancel-request="'+esc(row.id)+'"'+
+    (agentFeedStale||agentCancelling.has(row.id)||row.stage==='cancelling'?' disabled':'')+'>Cancel</button>';
 }
 function renderAgentProcesses(health,profile){
   agentProcessSnapshot=[health,profile];
@@ -2433,33 +2603,46 @@ function renderAgentProcesses(health,profile){
   }
   setT('#agentProcessStatus',health.status==='engine_unavailable'?'Engine unavailable · gateway connected':
     scheduler.active==null?'Scheduler data unavailable':
-    scheduler.active+' active · '+(scheduler.queued??'—')+' queued');
+    scheduler.active+(Number.isFinite(scheduler.max_active)?' of '+scheduler.max_active:'')+' running · '+(scheduler.queued??'—')+' queued');
   const stages={receiving:'Receiving',preparing:'Preparing',queued:'Queued',processing:'Processing prompt',
     generating:'Generating',cancelling:'Cancellation requested',completed:'Completed',failed:'Failed',
     cancelled:'Cancelled',disconnected:'Disconnected',intake_timeout:'Intake timeout'};
   const requestStage=row=>row.stage==='processing'&&row.engine_stage==='writing'?'generating':
     row.stage==='processing'&&row.engine_stage==='reading'?'reading':row.stage;
   stages.reading='Reading prompt';
+  stages.prefill='Prefill started';
+  stages.prefill_end='Prefill finished';
   const active=health.requests||[];
   const recent=(health.recent_requests||[]).slice().reverse();
+  agentCaptureStatus=health.prompt_capture;
+  if(agentCaptureStatus)setT('#agentArmStatus',agentCaptureStatus.armed?'Waiting for the next request.':
+    agentCaptureStatus.id?'Capture available in the matching request’s Prompt tab.':'');
   const entries=[...active.map(row=>({row,live:true})),...recent.map(row=>({row,live:false}))];
   const filter=$('#agentRequestFilter').value;
   const identity=$('#agentIdentityFilter').value.trim().toLowerCase();
-  const visible=entries.filter(({row,live})=>(filter==='all'||(filter==='active'&&live)||
+  const matching=entries.filter(({row,live})=>(filter==='all'||(filter==='active'&&live)||
     (filter==='recent'&&!live)||(filter==='failed'&&!live&&row.stage!=='completed'))&&(!identity||
-    [row.request_audit?.session,row.request_audit?.agent,row.client].some(value=>String(value||'').toLowerCase().includes(identity)))).slice(0,20);
-  const selected=(identity?visible:entries).find(({row})=>row.id===selectedAgentRequest)?.row||visible[0]?.row;
+    [row.request_identity?.session??row.request_audit?.session,
+      row.request_identity?.agent??row.request_audit?.agent,row.client].some(value=>String(value||'').toLowerCase().includes(identity))));
+  const visible=matching.slice(0,20);
+  const selected=matching.find(({row})=>row.id===selectedAgentRequest)?.row||visible[0]?.row;
   agentSelectedRow=selected;
-  if(selected&&!selectedAgentRequest)selectedAgentRequest=selected.id;
+  selectedAgentRequest=selected?.id;
   const finished=!!selected&&recent.some(row=>row.id===selected.id);
   $('#agentCompareBase').disabled=!finished;
   $('#agentCompareSelected').disabled=!finished||!agentComparisonBase||agentComparisonBase.id===selected?.id;
   const detail=$('#agentRequestDetailBody');
+  $('#agentPromptCapture').hidden=!selected||requestSection!=='prompt';
+  $('#agentTimingTools').hidden=!selected||requestSection!=='timing';
+  if(agentCaptureRequest!==selected?.id||requestSection!=='prompt')clearAgentCapture();
+  $('#agentReadCapture').disabled=agentFeedStale;
+  $('#agentArmCapture').disabled=agentFeedStale||!!agentCaptureStatus?.armed;
   if(selected){
     const label=stage=>esc(stages[stage]||stage);
     const facts=[
       ['Model',selected.model],['Endpoint',selected.endpoint],['Elapsed',processMetric(selected.elapsed_s,'s')],
-      ['Queue wait',processMetric(selected.queue_s,'s')],['Time to first streamed text',processMetric(selected.first_output_s,'s')],
+      ['Queue wait',processMetric(selected.queue_s,'s')],['Engine time to first output',processMetric(engineFirstOutput(selected),'s')],
+      ['Time to first streamed text',processMetric(selected.first_output_s,'s')],
       ['Input tokens',processMetric(selected.prompt_tokens)],['Output tokens',processMetric(selected.completion_tokens)],
       ['Reused prefix',processMetric(selected.reused_prompt_tokens)],['New prompt tokens',processMetric(selected.fresh_prompt_tokens)],
       ['Cache source',selected.cache_source],['Cache restore',processMetric(selected.cache_restore_ms,' ms')],
@@ -2467,7 +2650,7 @@ function renderAgentProcesses(health,profile){
         processMetric(100*selected.reused_prompt_tokens/selected.prompt_tokens,'%'):'—'],
       ['Engine prefill',processMetric(selected.prefill_ms,' ms')],
       ['Generation rate',processMetric(selected.tokens_per_second,' tok/s')],
-      ['Prompt read',processMetric(selected.prompt_read_s??selected.read_s,'s')],['Live generation rate',processMetric(selected.tok_s_now,' tok/s')],
+      ['Live generation rate',processMetric(selected.tok_s_now,' tok/s')],
       ['Effective output limit',processMetric(selected.max_output_tokens)],['HTTP status',selected.http_status],
       ['Finish reason',selected.finish_reason],['Error code',selected.error_code],
       ['Tool calls',processMetric(selected.tool_calls)],
@@ -2478,67 +2661,53 @@ function renderAgentProcesses(health,profile){
     const counts=Object.entries(audit?.section_tokens||{}).sort((a,b)=>b[1]-a[1]);
     const table=(title,values)=>values?.length?'<h4>'+title+'</h4>'+namedFacts(values):'';
     const prefix=audit?.prefix_divergence;
+    const timeline='<h4>Timeline</h4>'+((selected.timeline||[]).length?
+      '<ol class="agent-timeline">'+selected.timeline.map(event=>'<li><span>'+label(event.stage)+'</span><time>+'+
+        processMetric(event.at_s,'s')+'</time></li>').join('')+'</ol>':
+      '<p>No timestamps reported by this gateway.</p>');
     const diagnostics={
       prompt:namedFacts([['Rendered tokens',processMetric(audit?.rendered_tokens??selected.prompt_tokens)],
         ['Fresh tokens',processMetric(selected.fresh_prompt_tokens)],['Reused tokens',processMetric(selected.reused_prompt_tokens)],
-        ['Session',audit?.session],['Agent',audit?.agent]])+
+        ['Session',selected.request_identity?.session??audit?.session],['Agent',selected.request_identity?.agent??audit?.agent]])+
         table('Rendered sections',counts.map(([name,n])=>[name.replaceAll('_',' '),nf(n)]))+
         table('Messages (standalone counts)',audit?.standalone_message_tokens?.map(m=>[(m.index+1)+' · '+m.role,nf(m.tokens)]))+
         table('Tool schemas (standalone counts)',audit?.standalone_schema_tokens?.map(m=>[m.name,nf(m.tokens)]))+
-        (audit?'':'<p>Token attribution was unavailable for this request.</p>')+
-        '<a class="sbtn" href="#st-diagnostics">Capture next request</a>',
-      cache:namedFacts([['Source',selected.cache_source],['Reused tokens',processMetric(selected.reused_prompt_tokens)],
+        (audit?'':'<p>Token attribution was unavailable for this request.</p>'),
+      cache:renderPrefixReuse(selected)+namedFacts([['Source',selected.cache_source],['Reused tokens',processMetric(selected.reused_prompt_tokens)],
         ['Fresh tokens',processMetric(selected.fresh_prompt_tokens)],['Restore time',processMetric(selected.cache_restore_ms,' ms')],
-        ['Shared with previous prompt',processMetric(audit?.shared_prefix_tokens)],
+        ['Shared in audit comparison',processMetric(audit?.shared_prefix_tokens)],
         ['First differing token (zero-based)',processMetric(prefix?.token_index)],
         ['Previous section',prefix?.previous_section?.[0]],['Current section',prefix?.current_section?.[0]]])+
         (!audit?.previous_request?'<p>No previous audited prompt is available for comparison.</p>':
           !prefix?'<p>No differing token in the comparable prefix.</p>':'')+
+        (audit?.previous_request?'<p>Audit overlap compares prompts. The reuse above comes from the engine.</p>':'')+
         '<a class="sbtn" href="#st-cache">Cache settings</a>',
       timing:namedFacts([['Queue',processMetric(selected.queue_s,'s')],['Restore',processMetric(selected.cache_restore_ms,' ms')],
-        ['Prefill',processMetric(selected.prefill_ms,' ms')],['First visible output',processMetric(selected.first_output_s,'s')],
+        ['Prefill',processMetric(selected.prefill_ms,' ms')],['Engine first output',processMetric(engineFirstOutput(selected),'s')],
+        ['First streamed text',processMetric(selected.first_output_s,'s')],
         ['Generation',processMetric(selected.generation_s,'s')],['Total',processMetric(selected.elapsed_s,'s')]])+
-        '<a class="sbtn" href="#monitor">Engine monitor</a>'
+        timeline+'<a class="sbtn" href="#monitor">Engine monitor</a>'
     };
     detail.innerHTML='<p><b>' +esc(selected.client)+' · '+label(requestStage(selected))+'</b></p>'+
-      '<p><code style="overflow-wrap:anywhere">'+esc(selected.id)+'</code></p>'+(diagnostics[requestSection]??(
+      '<p><code style="overflow-wrap:anywhere">'+esc(selected.id)+'</code></p>'+renderRequestTiming(selected,requestStage(selected))+(diagnostics[requestSection]??(
       '<dl>'+facts.map(([key,value])=>'<div><dt>'+key+'</dt><dd>'+esc(value??'—')+'</dd></div>').join('')+'</dl>'+
-      (selected.tool_output_unparsed?'<p>Possible tool-call syntax was returned as text. No tool call could be parsed.</p>':'')+
-      '<h4>Timeline</h4>'+((selected.timeline||[]).length?
-        '<ol class="agent-timeline">'+selected.timeline.map(event=>'<li><span>'+label(event.stage)+'</span><time>+'+processMetric(event.at_s,'s')+'</time></li>').join('')+'</ol>':
-        '<p>No timestamps reported by this gateway.</p>')));
+      (selected.tool_output_unparsed?'<p>Possible tool-call syntax was returned as text. No tool call could be parsed.</p>':'')));
   }else detail.textContent='Select a request to inspect its timeline.';
-  if(agentCancellingId){
-    const finished=(health.recent_requests||[]).find(row=>row.id===agentCancellingId);
-    if(finished){
-      setT('#agentRequestAction',finished.stage==='cancelled'?'Request cancelled.':'Request ended: '+(stages[finished.stage]||finished.stage)+'.');
-      agentCancellingId=null;
-    }
+  for(const id of agentCancelling){
+    const ended=recent.find(row=>row.id===id);
+    if(!ended)continue;
+    agentCancelling.delete(id);
+    setT('#agentRequestAction',ended.stage==='cancelled'?'Request cancelled.':'Request ended: '+(stages[ended.stage]||ended.stage)+'.');
   }
-  const list=$('#agentRequestList');
-  const listHTML=visible.map(({row,live})=>{
-    const canCancel=live&&row.stage!=='cancelling';
+  const listHTML=visible.map(({row})=>{
     const stage=requestStage(row);
-    const tone=stage==='completed'?'accent':stage==='generating'||stage==='reading'?'info':
-      ['failed','cancelled','disconnected','intake_timeout'].includes(row.stage)?'plum':'plain';
     return '<div class="agent-request" data-selected="'+(row===selected)+'"><button class="sbtn agent-request__pick" data-agent-request="'+esc(row.id)+
-      '" aria-pressed="'+(row===selected)+'"><b>'+esc(row.client)+'</b><span class="badge badge--'+tone+'">'+
+      '" aria-pressed="'+(row===selected)+'"><b>'+esc(row.client)+'</b><span class="badge badge--plain">'+
       esc(stages[stage]||stage)+'</span><small>'+esc(row.model)+' · '+
-      (Number.isFinite(row.elapsed_s)?Math.floor(row.elapsed_s)+'s':'—')+
-      (Number.isFinite(row.fresh_prompt_tokens)?' · '+nf(row.fresh_prompt_tokens)+' fresh':'')+
-      (Number.isFinite(row.reused_prompt_tokens)?' · '+nf(row.reused_prompt_tokens)+' reused':'')+'</small></button>'+
-      (canCancel?'<button class="sbtn" data-cancel-request="'+esc(row.id)+'">Cancel</button>':'')+'</div>';
+      processMetric(row.elapsed_s,'s')+'</small></button></div>';
   }).join('')||(health.requests?'No requests match this filter.':'Request tracking requires the updated gateway.');
-  if(list.dataset.rendered!==listHTML){
-    const focus=document.activeElement?.dataset;
-    const picked=focus?.agentRequest, cancel=focus?.cancelRequest;
-    list.innerHTML=listHTML;
-    list.dataset.rendered=listHTML;
-    if(picked||cancel)[...list.querySelectorAll('button')].find(button=>
-      (picked&&button.dataset.agentRequest===picked)||(cancel&&button.dataset.cancelRequest===cancel)
-    )?.focus({preventScroll:true});
-  }
-  renderEngineActivity(health,active,recent,stages,requestStage);
+  renderRequestRows($('#agentRequestList'),listHTML);
+  renderEngineActivity(health,active,stages,requestStage);
   $('#agentProcessHistory').innerHTML=(profile.turns||[]).slice(-10).reverse().map(turn=>
     '<div><b>Profiled turn</b><p class="sub">'+processMetric(turn.prompt_tokens)+' input · '+
     processMetric(turn.completion_tokens)+' output · '+processMetric(turn.wall_s,'s')+' engine time</p></div>'
@@ -2552,14 +2721,23 @@ $('#agentCompareBase').onclick=()=>{
 };
 $('#agentCompareSelected').onclick=()=>{
   if(!agentComparisonBase||!agentSelectedRow)return;
+  const estimated=row=>row.duration_estimate?.total_s;
+  const difference=row=>Number.isFinite(estimated(row))&&row.stage==='completed'?
+    row.elapsed_s-estimated(row):undefined;
+  const timing=[
+    ['Estimated total',estimated(agentComparisonBase),estimated(agentSelectedRow)],
+    ['Actual minus estimate',difference(agentComparisonBase),difference(agentSelectedRow)]
+  ];
   const rows=[
     ['Input tokens','prompt_tokens',''],['Fresh tokens','fresh_prompt_tokens',''],['Generation','generation_s','s'],['Reused prefix','reused_prompt_tokens',''],
-    ['Disk restore','cache_restore_ms',' ms'],['Engine prefill','prefill_ms',' ms'],
-    ['Queue wait','queue_s','s'],['Prompt read','prompt_read_s','s'],['First streamed text','first_output_s','s'],
+    ['Cache restore','cache_restore_ms',' ms'],['Engine prefill','prefill_ms',' ms'],
+    ['Queue wait','queue_s','s'],['First streamed text','first_output_s','s'],
     ['Output tokens','completion_tokens',''],['Total','elapsed_s','s'],
   ];
   $('#agentCompareResult').innerHTML='<p>'+esc(agentComparisonBase.model||'Unknown model')+' → '+
-    esc(agentSelectedRow.model||'Unknown model')+'</p><ul>'+rows.map(([label,key,unit])=>
+    esc(agentSelectedRow.model||'Unknown model')+'</p><ul>'+timing.map(([label,left,right])=>
+    '<li>'+label+': '+processMetric(left,'s')+' → '+processMetric(right,'s')+'</li>'
+  ).join('')+rows.map(([label,key,unit])=>
     '<li>'+label+': '+processMetric(agentComparisonBase[key],unit)+' → '+processMetric(agentSelectedRow[key],unit)+'</li>'
   ).join('')+'</ul>';
 };
@@ -2595,50 +2773,90 @@ $('#agentIdentityFilter').oninput=$('#agentRequestFilter').onchange=()=>{
   selectedAgentRequest=null;
   if(agentProcessSnapshot)renderAgentProcesses(...agentProcessSnapshot);
 };
-$('#agentRequestList').onclick=async event=>{
-  const selection=event.target.closest('button[data-agent-request]');
-  if(selection){
-    selectedAgentRequest=selection.dataset.agentRequest;
-    $('.agent-workspace').dataset.detail='true';
-    if(agentProcessSnapshot)renderAgentProcesses(...agentProcessSnapshot);
-    if(matchMedia('(max-width:760px)').matches){
-      $('#agentRequestDetail').tabIndex=-1;
-      $('#agentRequestDetail').focus();
-    }else [...$('#agentRequestList').querySelectorAll('[data-agent-request]')]
-      .find(button=>button.dataset.agentRequest===selectedAgentRequest)?.focus();
-    return;
+$('#view-agent-processes').addEventListener('click',event=>{
+  const cancel=event.target.closest('button[data-cancel-request]');
+  if(cancel){cancelAgentRequest(cancel.dataset.cancelRequest,cancel);return}
+  const selection=event.target.closest('button[data-agent-request],button[data-agent-prompt]');
+  if(!selection||!agentProcessSnapshot)return;
+  selectedAgentRequest=selection.dataset.agentRequest||selection.dataset.agentPrompt;
+  if(selection.dataset.agentPrompt){
+    requestSection='prompt';
+    for(const tab of $$('#requestTabs button'))tab.setAttribute('aria-pressed',String(tab.dataset.section==='prompt'));
   }
-  const button=event.target.closest('button[data-cancel-request]');
-  if(!button)return;
-  await cancelAgentRequest(button.dataset.cancelRequest,button);
-};
-$('#agentLiveInspect').onclick=()=>{
-  if(!agentLiveRequestId||!agentProcessSnapshot)return;
-  selectedAgentRequest=agentLiveRequestId;
+  if(!$('#agentRequestList').contains(selection)){
+    $('#agentRequestFilter').value='all';
+    $('#agentIdentityFilter').value='';
+  }
   $('.agent-workspace').dataset.detail='true';
-  $('#agentRequestFilter').value='active';
   renderAgentProcesses(...agentProcessSnapshot);
   const detail=$('#agentRequestDetail');
   detail.scrollIntoView({block:'nearest'});
   detail.tabIndex=-1;
   detail.focus({preventScroll:true});
+  if(selection.dataset.agentPrompt&&agentCaptureStatus?.id===selectedAgentRequest)$('#agentReadCapture').click();
+});
+function clearAgentCapture(){
+  clearTimeout(agentCaptureTimer);
+  agentCaptureRequest=undefined;
+  agentCapturedData=undefined;
+  const output=$('#agentCapturedPrompt');
+  output.hidden=true;
+  output.textContent='';
+  setT('#agentCaptureStatus','');
+}
+$('#agentArmCapture').onclick=async()=>{
+  try{
+    const response=await fetch(url('/v1/requests/capture/arm'),{
+      method:'POST',headers:{...H(),'X-Colibri-UI':'1'},signal:AbortSignal.timeout(5000)});
+    if(!response.ok)throw new Error('Capture could not be armed.');
+    setT('#agentArmStatus','Armed for the next request. Open its Prompt tab to view the capture.');
+  }catch(e){setT('#agentArmStatus',e.message)}
 };
-$('#agentLiveCancel').onclick=event=>{
-  if(agentLiveRequestId)cancelAgentRequest(agentLiveRequestId,event.currentTarget);
+function showAgentCapture(){
+  const output=$('#agentCapturedPrompt');
+  const capture=agentCapturedData;
+  if(!capture)return;
+  const incoming=$('#agentCaptureView').value==='incoming';
+  const content=incoming?(capture.payload?JSON.stringify(capture.payload,null,2):null):capture.rendered_prompt;
+  output.hidden=typeof content!=='string';
+  output.textContent=content??'';
+  setT('#agentCaptureStatus',output.hidden?
+    ((incoming?capture.oversize:capture.rendered_oversize)?'Capture exceeds the 128 KiB limit.':
+      'Engine input is unavailable. If the request is queued, try again after it starts.'):
+    incoming?'Incoming request JSON':capture.rendered_format==='token_ids'?'Submitted token IDs':'Rendered engine input');
+}
+$('#agentCaptureView').onchange=showAgentCapture;
+$('#agentReadCapture').onclick=async()=>{
+  const id=selectedAgentRequest;
+  clearAgentCapture();
+  const target={id};
+  agentCaptureRequest=id;
+  agentCapturedData=target;
+  try{
+    const response=await fetch(url('/v1/requests/capture?view=rendered'),{headers:{...H(),'X-Colibri-UI':'1'},cache:'no-store',signal:AbortSignal.timeout(5000)});
+    if(!response.ok)throw new Error('Capture unavailable.');
+    const {capture}=await response.json();
+    if(agentCapturedData!==target||selectedAgentRequest!==id)return;
+    if(capture?.id!==id)throw new Error('No prompt capture is available for this request.');
+    agentCapturedData=capture;
+    showAgentCapture();
+    agentCaptureTimer=setTimeout(clearAgentCapture,60000);
+  }catch(e){if(agentCapturedData===target)setT('#agentCaptureStatus',e.message)}
 };
 async function cancelAgentRequest(id,button){
   if(!confirm('Cancel request '+id+'?'))return;
+  agentCancelling.add(id);
   button.disabled=true;
   try{
     const response=await fetch(url('/v1/requests/'+encodeURIComponent(id)+'/cancel'),
       {method:'POST',headers:H(),signal:AbortSignal.timeout(5000)});
     if(!response.ok)throw new Error(response.status===404?'The request has already ended.':'HTTP '+response.status);
-    agentCancellingId=id;
-    setT('#agentRequestAction','Cancellation requested. Waiting for the gateway to release the slot.');
+    setT('#agentRequestAction','Cancellation requested. Waiting for the gateway to confirm.');
     pollAgentProcesses();
-  }catch(e){setT('#agentRequestAction',e.message);button.disabled=false}
+  }catch(e){agentCancelling.delete(id);setT('#agentRequestAction',e.message);button.disabled=agentFeedStale}
 }
 function updateAgentFeedStatus(status){
+  agentFeedStale=false;
   agentLastFrame=new Date();
   setT('#agentFeedStatus',status);
   setT('#agentLastUpdated','Updated '+agentLastFrame.toLocaleTimeString());
@@ -2668,9 +2886,12 @@ async function pollAgentProcesses(){
     if(app.dataset.view==='agent-processes'){
       setT('#agentFeedStatus',agentProcessSnapshot?'Stale · reconnecting':'Reconnecting');
       if(agentLastFrame)setT('#agentLastUpdated','Last update '+agentLastFrame.toLocaleTimeString());
-      $('#agentLiveCancel').disabled=true;
-      $$('#agentRequestList [data-cancel-request]').forEach(button=>{button.disabled=true});
-      delete $('#agentRequestList').dataset.rendered;
+      agentFeedStale=true;
+      $$('#view-agent-processes [data-cancel-request]').forEach(button=>{button.disabled=true});
+      $('#agentReadCapture').disabled=true;
+      $('#agentArmCapture').disabled=true;
+      delete $('#agentProcessLive').dataset.rendered;
+      delete $('#agentEngineQueue').dataset.rendered;
       if(!agentProcessSnapshot)setT('#agentProcessStatus','Gateway unavailable. Start or reconnect it in Runtime.');
     }
   }finally{
@@ -2683,6 +2904,7 @@ function stopAgentProcesses(){
   clearTimeout(agentProcessTimer);
   agentFeedController?.abort();
   agentLegacyGateway=false;
+  clearAgentCapture();
 }
 async function streamAgentProcesses(controller){
   let deadline;
@@ -3069,8 +3291,8 @@ $('#agentProfile').onchange=e=>{
   updateRuntime();
 };
 const launchFields={'ctx':'runtimeCtx','gpu':'runtimeGpu','cpu-threads':'runtimeThreads','cpu-affinity':'runtimeAffinity',
-  'ram':'runtimeRam','max-queue':'runtimeQueue','queue-timeout':'runtimeQueueTimeout'};
-const extraTuning=new Set(['cpu-threads','cpu-affinity','ram']);
+  'ram':'runtimeRam','kv-slots':'runtimeSlots','max-queue':'runtimeQueue','queue-timeout':'runtimeQueueTimeout'};
+const extraTuning=new Set(['cpu-threads','cpu-affinity','ram','kv-slots']);
 function resetTuningDraft(){
   for(const [key,id] of Object.entries(launchFields))$('#'+id).value=runtimeSnapshot.launch_options?.[key]??'';
   updateTuningActions();
@@ -3111,7 +3333,8 @@ async function loadRuntimeCatalog(force=false){
     const select=$('#runtimeModel'),selected=runtimeRequestedModel||select.value;
     runtimeRequestedModel='';
     select.replaceChildren(new Option('Select an installed model',''),
-      ...ready.map(row=>new Option(row.name,row.installed)));
+      ...ready.map(row=>{const option=new Option(row.name,row.installed);
+        option.dataset.maxSlots=row.max_kv_slots??'';return option}));
     select.value=ready.some(row=>row.installed===selected)?selected:'';
     list.innerHTML=rows.map(row=>{
       const available=ready.includes(row);
@@ -3184,7 +3407,7 @@ async function updateRuntime(){
   $('#copySettingsApi').disabled=!rt.api;
   renderGlobalRuntime(h);
   setT('#runtimeEffective',h?'Effective context: '+(h.context_tokens??'—')+' · Queue: '+
-    (h.scheduler?.max_queue??'—')+' · Queue timeout: '+(h.scheduler?.queue_timeout_seconds??'—')+'s · KV slots: '+(h.kv_slots??'—')+' · Engine threads (OS): '+(h.system?.engine_threads??'—')+
+    (h.scheduler?.max_queue??'—')+' · Queue timeout: '+(h.scheduler?.queue_timeout_seconds??'—')+'s · KV slots: '+(h.kv_slots??'—')+' · Concurrent requests: '+(h.scheduler?.max_active??'—')+' · Engine threads (OS): '+(h.system?.engine_threads??'—')+
     ' · Saved startup: '+(rt.saved_context||'Automatic')+' context / '+(rt.saved_backend||'—')+
     ' · GPU launch override: '+(rt.launch_options?.gpu??'None'):'No effective settings until the gateway starts.');
   for(const [key,id] of Object.entries(launchFields))
@@ -3234,6 +3457,10 @@ async function runRuntimeAction(action){
     for(const [key,id] of Object.entries(launchFields)){
       const field=$('#'+id);
       if(field.disabled)continue;
+      if(key==='kv-slots'){
+        const model=action==='restart'?runtimeSnapshot.owned_model_dir:$('#runtimeModel').value;
+        field.max=[...$('#runtimeModel').options].find(option=>option.value===model)?.dataset.maxSlots||16;
+      }
       if(action!=='stop'&&!field.checkValidity())throw new Error('Invalid value for '+key+'.');
       if(field.value!=='')options[key]=['gpu','cpu-affinity'].includes(key)?field.value:Number(field.value);
     }
@@ -3283,7 +3510,7 @@ $('#exportDiagnostics').onclick=()=>{
   const h=settingsHealth||{};
   const fields=['id','client','model','stage','endpoint','elapsed_s','queue_s','first_output_s','prompt_tokens',
     'completion_tokens','reused_prompt_tokens','fresh_prompt_tokens','prompt_read_s','prefill_ms',
-    'cache_source','cache_restore_ms','generation_s','request_audit','tokens_per_second','max_output_tokens',
+    'cache_source','cache_restore_ms','generation_s','duration_estimate','initial_duration_estimate','cache_slot','context_limit','engine_accepted_s','prefill_started_s','execution_slots','concurrent_requests','prefill_elapsed_s','request_identity','request_audit','tokens_per_second','max_output_tokens',
     'http_status','finish_reason','error_code','tool_calls','tool_output_unparsed','timeline'];
   const summary=row=>Object.fromEntries(fields.filter(key=>row[key]!==undefined).map(key=>[key,row[key]]));
   downloadSettingsFile('colibri-diagnostics.json',{captured_at:new Date().toISOString(),status:h.status,

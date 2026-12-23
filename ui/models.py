@@ -973,6 +973,8 @@ def family_of(path):
 
 def installed_rows():
     """Models on this disk as candidates: their own geometry, measured speeds."""
+    from family_registry import family_by_id
+
     cur = gateway_model_dir()
     rows = []
     for r in installed():
@@ -983,6 +985,7 @@ def installed_rows():
             r.update(tiers=None, error="colibri non sa servire questa cartella: %s" % str(e)[:200], status="incomplete", rank=0)
             rows.append(r)
             continue
+        r["max_kv_slots"] = min(16, family_by_id(fam).limits.max_kv_slots)
         if kind != "text":       # served, but nothing to estimate: a decision model, a picture model
             r.update(kind=kind, family=fam, tiers=None, status="good", rank=0)
             rows.append(r)
